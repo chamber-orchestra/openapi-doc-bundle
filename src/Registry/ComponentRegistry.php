@@ -8,9 +8,14 @@ use ChamberOrchestra\OpenApiDocBundle\Model\Component;
 
 class ComponentRegistry extends Registry
 {
+    public function find(string $id): ?Component
+    {
+        return $this->models[$id] ?? null;
+    }
+
     /** @return Component[] */
     public function getAll(): array
     {
-        return array_values($this->models);
+        return \array_values($this->models);
     }
 }

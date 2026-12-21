@@ -8,6 +8,7 @@ Symfony bundle that **auto-generates OpenAPI 3.0.1 documentation** for applicati
 - Automatic schema inference from Symfony Form types (including validation constraints → OpenAPI constraints)
 - Automatic schema inference from View classes (`ViewInterface`, `IterableView`)
 - Automatic schema inference from plain DTO classes
+- Opt-in Symfony JsonSchema inference for serializer-aware DTO input/output contracts
 - BackedEnum properties → `enum` values in schemas
 - `Uuid`/`Ulid` → `{ type: string, format: uuid }`
 - `DateTime`/`DateTimeImmutable` → `{ type: string, format: date-time }`
@@ -38,6 +39,109 @@ return [
 ```
 
 ## Configuration
+
+### Symfony JsonSchema DTOs (opt-in)
+
+Existing DTO, Form and View parsers retain their behavior. Add the bundle's
+`#[JsonSchema]` attribute to a **plain DTO** to generate its schema with Symfony's
+serializer, PropertyInfo/TypeInfo and Validator metadata. This enables
+`#[SerializedName]`, `#[Ignore]`, serializer groups, readable/writable properties,
+PHPDoc collection element types, validator constraints and recursive DTO references.
+The opt-in covers the ordinary DTO graph reachable from that root; nested DTOs do
+not each need the attribute. Forms and Views, including ones nested inside an
+opted-in DTO, continue through the existing specialized parsers.
+
+Symfony 8.2's FrameworkBundle loads JsonSchemaBundle automatically when the
+installed package is available. Enable the metadata services in the application:
+
+```yaml
+# config/packages/framework.yaml
+framework:
+    serializer: { enabled: true }
+    property_info: { enabled: true }
+    validation: { enabled: true }
+    form: { enabled: true }
+```
+
+A custom kernel without FrameworkBundle must register
+`Symfony\Component\JsonSchema\JsonSchemaBundle` and its required services, or
+provide `json_schema.generator` implementing `SchemaGeneratorInterface`.
+Missing generators fail with an explanatory exception when an opted-in DTO is used.
+
+```php
+use ChamberOrchestra\OpenApiDocBundle\Attribute\JsonSchema;
+use ChamberOrchestra\OpenApiDocBundle\Attribute\Operation;
+use ChamberOrchestra\OpenApiDocBundle\Attribute\Property;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\SerializedName;
+use Symfony\Component\Validator\Constraints as Assert;
+
+#[JsonSchema(inputGroups: ['write'], outputGroups: ['read'], validationGroups: ['create'])]
+final class BookDto
+{
+    #[Groups(['write', 'read'])]
+    #[SerializedName('book_title')]
+    #[Assert\NotBlank(groups: ['create'])]
+    #[Assert\Length(min: 3, max: 80, groups: ['create'])]
+    #[Property(attr: ['description' => 'Book title'])]
+    public string $title;
+
+    #[Groups(['read'])]
+    public int $id = 0;
+}
+
+#[Operation(request: BookDto::class, responses: [201 => BookDto::class])]
+// Add #[Route(...)] and the usual __invoke() implementation.
+final class CreateBookAction { /* ... */ }
+```
+
+Requests use `Direction::Input`; responses and pagination metadata use
+`Direction::Output`. Their definitions are kept separate, including when one DTO
+is used for both roles in one document. An uninitialized property is not made
+required solely because its PHP type is non-nullable: requiredness follows
+Symfony's constructor, initialization, access and validation metadata. Nullable
+values remain distinct from absent properties. Review the changed wire contract
+when opting in, especially getters, private fields exposed through accessors and
+serializer groups; this attribute changes documentation, not runtime serialization.
+
+`#[Operation(requestGroups: [...], responseGroups: [...])]` overrides the DTO's
+serializer groups for that endpoint. `null` uses the DTO defaults; `[]` selects all
+attributes. The response override also applies to inferred `__invoke()` responses
+and custom pagination metadata. Match these groups and `validationGroups` to the
+application's actual serializer/validator configuration. Dynamic validation groups
+and context-dependent custom normalizers require application-specific schema
+extensions; their behavior cannot be inferred from PHP types alone.
+
+The existing `#[Property]` and `#[Extension]` attributes are supported. Property
+`attr` supplies additional keywords without overwriting inferred types or validator
+constraints; an explicit `required` flag overrides inferred requiredness for
+opted-in DTOs. Symfony's `#[JsonSchemaConstraint]` remains available for overriding
+schema keywords. No changes are made to unrelated users of Symfony's native
+`SchemaGeneratorInterface`: this bundle's extensions run only in its DTO pipeline.
+
+Definitions are generated with `Dialect::openApi30()` and merged into
+`components.schemas` without flattening recursive references. OpenAPI 3.0 null
+alternatives, reference annotations and empty `{}` schemas are preserved in JSON
+and generated YAML. Different DTO directions/groups get different component names;
+generated-versus-legacy collisions fail instead of silently discarding a schema.
+Explicit schemas in `proto.yaml` retain the existing override priority, so avoid
+reusing a generated name unless an override is intended.
+
+GET/DELETE/HEAD requests expand the input DTO's properties into query parameters,
+preserving their schemas and required flags. Definitions remain available for
+recursive properties and other operations using the same DTO. A custom resolver
+that produces a scalar or composed root cannot be expanded automatically; document
+that endpoint with explicit `queryParameters` and omit `request`.
+
+The integration uses the application's real Symfony schema generator, so tagged
+class resolvers, property providers/enrichers and definition processors remain
+available. The component is experimental in Symfony 8.2; this integration is tested
+with JsonSchema 8.2.2. See the [Symfony JsonSchema announcement](https://symfony.com/blog/new-in-symfony-8-2-jsonschema-component).
+
+```bash
+composer test
+vendor/bin/phpunit --do-not-cache-result tests/Integrational/JsonSchemaIntegrationTest.php tests/Unit/JsonSchema
+```
 
 ### proto.yaml
 

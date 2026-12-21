@@ -9,7 +9,6 @@ use ChamberOrchestra\OpenApiDocBundle\Model\Component;
 use ChamberOrchestra\OpenApiDocBundle\Model\Operation;
 use ChamberOrchestra\OpenApiDocBundle\Model\Property;
 use ChamberOrchestra\OpenApiDocBundle\Parser\SecurityParser;
-use function in_array;
 
 /**
  * Converts internal model objects into OpenAPI 3.0.1 array structures.
@@ -27,21 +26,22 @@ class OpenApiSerializer
     /**
      * Serialize operations into an OpenAPI `paths` structure.
      *
-     * @param Operation[]            $operations
-     * @param string|null            $firstSecurityScheme  Name of the first proto.yaml securityScheme,
-     *                                                     used to resolve the 'default' placeholder.
-     * @param array<string, string>  $autoResponses        Status code → proto response name. The
-     *                                                     bundle auto-injects these refs:
-     *                                                     401/403 for security-protected operations,
-     *                                                     422 for operations with form bodies,
-     *                                                     404 for operations with path parameters.
-     *                                                     Existing explicit responses are never
-     *                                                     overwritten.
-     * @param string[]               $protoSchemaNames     Names of schemas declared in proto.yaml.
-     *                                                     Required to validate that operations using
-     *                                                     PAGINATED_LIST have access to
-     *                                                     `PaginationMetadata`.
-     * @return array{0: array, 1: string[]}  [paths, excludedComponentIds]
+     * @param Operation[]              $operations
+     * @param string|null              $firstSecurityScheme Name of the first proto.yaml securityScheme,
+     *                                                      used to resolve the 'default' placeholder.
+     * @param array<array-key, string> $autoResponses       Status code → proto response name. The
+     *                                                      bundle auto-injects these refs:
+     *                                                      401/403 for security-protected operations,
+     *                                                      422 for operations with form bodies,
+     *                                                      404 for operations with path parameters.
+     *                                                      Existing explicit responses are never
+     *                                                      overwritten.
+     * @param string[]                 $protoSchemaNames    Names of schemas declared in proto.yaml.
+     *                                                      Required to validate that operations using
+     *                                                      PAGINATED_LIST have access to
+     *                                                      `PaginationMetadata`.
+     *
+     * @return array{0: array, 1: string[]} [paths, excludedComponentIds]
      */
     public function serializePaths(
         array $operations,
@@ -49,15 +49,12 @@ class OpenApiSerializer
         array $autoResponses = [],
         array $protoSchemaNames = [],
     ): array {
-        $paths       = [];
+        $paths = [];
         $excludedIds = [];
 
         foreach ($operations as $operation) {
             if ('' === $operation->path || '' === $operation->method) {
-                throw new \LogicException(sprintf(
-                    'Operation "%s" is missing path or method.',
-                    $operation->id ?? '(unknown)',
-                ));
+                throw new \LogicException(\sprintf('Operation "%s" is missing path or method.', $operation->id ?? '(unknown)'));
             }
 
             $pathData = [];
@@ -76,11 +73,11 @@ class OpenApiSerializer
                 if ($response instanceof Component) {
                     // An explicit status key (#[Operation(responses: [201 => View::class])]) wins over
                     // the view's own status; only list-style keys fall back to the component's.
-                    $httpStatus = 1 === preg_match('/^[1-5]\d\d$/', (string) $status)
+                    $httpStatus = 1 === \preg_match('/^[1-5]\d\d$/', (string) $status)
                         ? (string) $status
                         : (string) ($response->status ?? 200);
-                    $content    = $response->headers['Content-Type'] ?? $defaultResponseContent;
-                    $responses[$httpStatus]['description']                = $response->id ?? 'Successful response';
+                    $content = $response->headers['Content-Type'] ?? $defaultResponseContent;
+                    $responses[$httpStatus]['description'] = $response->id ?? 'Successful response';
                     $responses[$httpStatus]['content'][$content]['schema'] = $this->buildResponseSchema(
                         $response,
                         $operation->responseShape,
@@ -94,11 +91,13 @@ class OpenApiSerializer
             }
 
             if (null !== $operation->request) {
-                if (in_array(strtoupper($operation->method), ['GET', 'DELETE', 'HEAD'], true)) {
+                if (\in_array(\strtoupper($operation->method), ['GET', 'DELETE', 'HEAD'], true)) {
                     [$queryParams, $excludedId] = $this->requestToQueryParams($operation->request);
-                    $excludedIds[] = $excludedId;
+                    if (null === $operation->request->schema) {
+                        $excludedIds[] = $excludedId;
+                    }
                     if (!empty($queryParams)) {
-                        $pathData['parameters'] = array_merge($pathData['parameters'] ?? [], $queryParams);
+                        $pathData['parameters'] = \array_merge($pathData['parameters'] ?? [], $queryParams);
                     }
                 } else {
                     $requestContentType = $operation->requestContentType ?? 'application/json';
@@ -113,15 +112,15 @@ class OpenApiSerializer
             // `limit` is NOT auto-injected: some actions hardcode the page size and ignore a
             // client-supplied limit; if the form already declares limit it will appear via the
             // query-params expansion above; otherwise documenting it would mislead clients.
-            if ($operation->responseShape === \ChamberOrchestra\OpenApiDocBundle\Attribute\ResponseShape::PAGINATED_LIST) {
-                $existing = array_column($pathData['parameters'] ?? [], 'name');
-                if (!in_array('cursor', $existing, true)) {
+            if (ResponseShape::PAGINATED_LIST === $operation->responseShape) {
+                $existing = \array_column($pathData['parameters'] ?? [], 'name');
+                if (!\in_array('cursor', $existing, true)) {
                     $pathData['parameters'][] = [
-                        'name'        => 'cursor',
-                        'in'          => 'query',
-                        'required'    => false,
+                        'name' => 'cursor',
+                        'in' => 'query',
+                        'required' => false,
                         'description' => 'Pagination cursor from the previous response metadata.next. Omit to fetch the first page.',
-                        'schema'      => ['type' => 'string'],
+                        'schema' => ['type' => 'string'],
                     ];
                 }
             }
@@ -129,7 +128,7 @@ class OpenApiSerializer
             // Merge explicitly declared query parameters (params read directly from Request,
             // not via a form — e.g. forAll, installationId, search on non-form endpoints).
             foreach ($operation->queryParameters as $name => $paramSpec) {
-                $param = array_merge(
+                $param = \array_merge(
                     ['name' => $name, 'in' => 'query', 'required' => false],
                     $paramSpec,
                 );
@@ -141,7 +140,7 @@ class OpenApiSerializer
 
             // Merge explicitly declared request headers (rendered as `in: header` parameters).
             foreach ($operation->headerParameters as $name => $paramSpec) {
-                $param = array_merge(
+                $param = \array_merge(
                     ['name' => $name, 'in' => 'header', 'required' => false],
                     $paramSpec,
                 );
@@ -156,10 +155,7 @@ class OpenApiSerializer
                 $resolved = $security;
                 if (isset($resolved[SecurityParser::SECURITY_PLACEHOLDER])) {
                     if (null === $firstSecurityScheme) {
-                        throw new \LogicException(sprintf(
-                            'Operation "%s" is protected (#[IsGranted]) but proto.yaml declares no components.securitySchemes; refusing to publish it as public.',
-                            $operation->id ?? '(unknown)',
-                        ));
+                        throw new \LogicException(\sprintf('Operation "%s" is protected (#[IsGranted]) but proto.yaml declares no components.securitySchemes; refusing to publish it as public.', $operation->id ?? '(unknown)'));
                     }
                     $resolved[$firstSecurityScheme] = $resolved[SecurityParser::SECURITY_PLACEHOLDER];
                     unset($resolved[SecurityParser::SECURITY_PLACEHOLDER]);
@@ -181,15 +177,20 @@ class OpenApiSerializer
             $this->injectAutoResponses($responses, $operation, $autoResponses, $isProtected);
 
             $pathData['responses'] = $responses;
-            $paths[$operation->path][strtolower($operation->method)] = $pathData;
+            $paths[$operation->path][\strtolower($operation->method)] = $pathData;
+        }
+
+        if ([] !== $excludedIds) {
+            $referenced = $this->referencedComponentIds($paths);
+            $excludedIds = \array_values(\array_filter($excludedIds, static fn (string $id): bool => !isset($referenced[$id])));
         }
 
         return [$paths, $excludedIds];
     }
 
     /**
-     * @param array<string, mixed>   $responses     Mutated in place.
-     * @param array<string, string>  $autoResponses Status → proto response name.
+     * @param array<array-key, mixed>  $responses     mutated in place
+     * @param array<array-key, string> $autoResponses status → proto response name
      */
     private function injectAutoResponses(array &$responses, Operation $operation, array $autoResponses, bool $isProtected): void
     {
@@ -198,7 +199,7 @@ class OpenApiSerializer
         }
 
         $hasForm = null !== $operation->request;
-        $hasPathParam = 1 === preg_match('/\{[^}]+\}/', $operation->path);
+        $hasPathParam = 1 === \preg_match('/\{[^}]+\}/', $operation->path);
 
         $needed = [];
         if ($isProtected) {
@@ -277,8 +278,8 @@ class OpenApiSerializer
     }
 
     /**
-     * @param array{$ref: string} $entityRef
-     * @param string[]            $protoSchemaNames
+     * @param array{'$ref': string} $entityRef
+     * @param string[]              $protoSchemaNames
      *
      * @return array<string, mixed>
      */
@@ -292,16 +293,10 @@ class OpenApiSerializer
         // proven present in proto.yaml. A described view class is registered as a component
         // by the parser, and a caller-supplied proto name is their statement that it exists —
         // checking it here would reject the very case this argument was added for.
-        $metadataId = $metadataSchema?->id ?? self::PAGINATION_METADATA_SCHEMA;
+        $metadataId = $metadataSchema->id ?? self::PAGINATION_METADATA_SCHEMA;
 
-        if (null === $metadataSchema && !in_array(self::PAGINATION_METADATA_SCHEMA, $protoSchemaNames, true)) {
-            throw new \LogicException(\sprintf(
-                'Operation "%s" declares ResponseShape::PAGINATED_LIST but proto.yaml does not '
-                .'define a `components.schemas.%s` schema. Add it to proto.yaml, name a schema '
-                .'of your own with `metadataSchema:`, or change the response shape.',
-                $operationId ?? '(unknown)',
-                self::PAGINATION_METADATA_SCHEMA,
-            ));
+        if (null === $metadataSchema && !\in_array(self::PAGINATION_METADATA_SCHEMA, $protoSchemaNames, true)) {
+            throw new \LogicException(\sprintf('Operation "%s" declares ResponseShape::PAGINATED_LIST but proto.yaml does not define a `components.schemas.%s` schema. Add it to proto.yaml, name a schema of your own with `metadataSchema:`, or change the response shape.', $operationId ?? '(unknown)', self::PAGINATION_METADATA_SCHEMA));
         }
 
         return [
@@ -318,7 +313,8 @@ class OpenApiSerializer
      * Serialize components into an OpenAPI `components.schemas` structure.
      *
      * @param Component[] $components
-     * @param string[]    $excludedIds  Component IDs to omit (e.g. GET-request form schemas).
+     * @param string[]    $excludedIds Component IDs to omit (e.g. GET-request form schemas).
+     *
      * @return array{schemas: array}
      */
     public function serializeComponents(array $components, array $excludedIds = []): array
@@ -326,11 +322,9 @@ class OpenApiSerializer
         $data = [];
 
         foreach ($components as $component) {
-            if (in_array($component->id, $excludedIds, true)) {
-                continue;
-            }
-
-            if ('array' === $component->type) {
+            if (null !== $component->schema) {
+                $componentData = $component->schema instanceof \ArrayObject ? clone $component->schema : $component->schema;
+            } elseif ('array' === $component->type) {
                 $componentData = ['type' => 'array'];
                 if (null !== $component->items) {
                     $componentData['items'] = $this->propertyToArray($component->items);
@@ -347,12 +341,53 @@ class OpenApiSerializer
 
             // Specification extensions (x-* keys, validated by the Extension attribute) —
             // appended last so they can never shadow structural keys.
-            $componentData += $component->extensions;
+            if ($componentData instanceof \ArrayObject) {
+                foreach ($component->extensions as $name => $value) {
+                    if (!\array_key_exists($name, $componentData->getArrayCopy())) {
+                        $componentData[$name] = $value;
+                    }
+                }
+            } else {
+                $componentData += $component->extensions;
+            }
 
             $data[$component->id] = $componentData;
         }
 
+        if ([] === $excludedIds) {
+            return ['schemas' => $data];
+        }
+
+        // A query-only request component may also be reached from another schema,
+        // including a JsonSchema DTO that bridges a legacy Form/View contract.
+        // Retain referenced definitions instead of publishing dangling references.
+        $referenced = $this->referencedComponentIds($data);
+        foreach ($excludedIds as $id) {
+            if (!isset($referenced[$id])) {
+                unset($data[$id]);
+            }
+        }
+
         return ['schemas' => $data];
+    }
+
+    /** @return array<string, true> */
+    private function referencedComponentIds(array $data): array
+    {
+        $referenced = [];
+        $pending = [$data];
+        while ([] !== $pending) {
+            $schema = \array_pop($pending);
+            foreach ($schema as $key => $value) {
+                if ('$ref' === $key && \is_string($value) && \str_starts_with($value, '#/components/schemas/')) {
+                    $referenced[\substr($value, \strlen('#/components/schemas/'))] = true;
+                } elseif (\is_array($value) || $value instanceof \ArrayObject) {
+                    $pending[] = $value;
+                }
+            }
+        }
+
+        return $referenced;
     }
 
     public function propertyToArray(Property $property): array
@@ -370,7 +405,7 @@ class OpenApiSerializer
             }
         } elseif ([] !== $property->oneOf || [] !== $property->anyOf) {
             $key = [] !== $property->oneOf ? 'oneOf' : 'anyOf';
-            $data[$key] = array_map($this->propertyToArray(...), $property->{$key});
+            $data[$key] = \array_map($this->propertyToArray(...), $property->{$key});
             if ($property->nullable) {
                 $data[$key][] = $nullAlternative;
             }
@@ -413,12 +448,30 @@ class OpenApiSerializer
     /**
      * Convert a form Component's properties into OpenAPI query parameters.
      *
-     * @return array{0: array, 1: string}  [queryParams, excludedComponentId]
+     * @return array{0: array, 1: string} [queryParams, excludedComponentId]
      */
     private function requestToQueryParams(Component $component): array
     {
-        $params   = [];
-        $required = $component->required ?? [];
+        if (null !== $component->schema) {
+            $schema = $component->schema;
+            if (($schema['type'] ?? null) !== 'object' || isset($schema['allOf']) || isset($schema['anyOf']) || isset($schema['oneOf'])) {
+                throw new \LogicException(\sprintf('JsonSchema component "%s" cannot be expanded into query parameters; use an object DTO or explicit queryParameters.', $component->id));
+            }
+            $parameters = [];
+            foreach ($schema['properties'] ?? [] as $name => $property) {
+                $parameters[] = [
+                    'name' => $name,
+                    'in' => 'query',
+                    'required' => \in_array($name, $schema['required'] ?? [], true),
+                    'schema' => $property,
+                ];
+            }
+
+            return [$parameters, $component->id];
+        }
+
+        $params = [];
+        $required = $component->required;
 
         foreach ($component->properties as $property) {
             $schema = [];
@@ -437,10 +490,10 @@ class OpenApiSerializer
             }
 
             $params[] = [
-                'name'     => $property->name,
-                'in'       => 'query',
-                'required' => in_array($property->name, $required, true),
-                'schema'   => $schema,
+                'name' => $property->name,
+                'in' => 'query',
+                'required' => \in_array($property->name, $required, true),
+                'schema' => $schema,
             ];
         }
 

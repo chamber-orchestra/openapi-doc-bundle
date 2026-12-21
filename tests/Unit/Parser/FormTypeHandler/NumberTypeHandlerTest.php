@@ -108,10 +108,10 @@ class NumberTypeHandlerTest extends TestCase
 
     private function makeConfig(string $blockPrefix, array $constraints): FormConfigInterface
     {
-        $resolvedType = $this->createMock(ResolvedFormTypeInterface::class);
+        $resolvedType = $this->createStub(ResolvedFormTypeInterface::class);
         $resolvedType->method('getBlockPrefix')->willReturn($blockPrefix);
 
-        $config = $this->createMock(FormConfigInterface::class);
+        $config = $this->createStub(FormConfigInterface::class);
         $config->method('getType')->willReturn($resolvedType);
         $config->method('getOption')->willReturnMap([
             ['constraints', null, null, $constraints],

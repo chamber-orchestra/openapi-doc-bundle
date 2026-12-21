@@ -6,11 +6,13 @@ namespace ChamberOrchestra\OpenApiDocBundle\Model;
 
 class Component extends Model
 {
+    /** Complete OpenAPI 3.0 schema for an opted-in DTO; null preserves legacy serialization. */
+    public array|\ArrayObject|null $schema = null;
+
     /** @deprecated Never written any more: components are shared per class, so a parent would be last-wins. */
     public Component|Property|null $parent = null;
     /**
-     * Properties for component in associative array
-     * @var array
+     * Properties for component in associative array.
      */
     public array $properties = [];
     /** Set to 'array' for IterableView-based schemas */

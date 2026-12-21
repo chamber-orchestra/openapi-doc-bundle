@@ -52,7 +52,7 @@ class EntityTypeHandlerTest extends TestCase
 
     private function makeConfig(bool $multiple): FormConfigInterface
     {
-        $config = $this->createMock(FormConfigInterface::class);
+        $config = $this->createStub(FormConfigInterface::class);
         $config->method('getOption')->willReturnMap([
             ['multiple', null, null, $multiple],
         ]);

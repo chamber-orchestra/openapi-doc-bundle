@@ -33,6 +33,27 @@ services:
         arguments:
             $parsers: !tagged_iterator { tag: 'openapi_doc.component_parser' }
             $registry: '@component.registry'
+            $dtoSchemaDescriber: '@ChamberOrchestra\OpenApiDocBundle\JsonSchema\DtoSchemaDescriber'
+
+    ChamberOrchestra\OpenApiDocBundle\JsonSchema\DtoSchemaDescriber:
+        arguments:
+            $generator: '@?json_schema.generator'
+
+    ChamberOrchestra\OpenApiDocBundle\JsonSchema\PropertyAttributeEnricher:
+        autoconfigure: false
+        tags:
+            - { name: 'json_schema.property_schema_enricher', priority: -200 }
+
+    ChamberOrchestra\OpenApiDocBundle\JsonSchema\ExtensionDefinitionProcessor:
+        autoconfigure: false
+        tags: ['json_schema.definition_processor']
+
+    ChamberOrchestra\OpenApiDocBundle\JsonSchema\LegacyTypeSchemaResolver:
+        autoconfigure: false
+        arguments:
+            $describer: !service_closure '@ChamberOrchestra\OpenApiDocBundle\Describer\ComponentDescriber'
+        tags:
+            - { name: 'json_schema.class_schema_resolver', priority: 1000 }
     ChamberOrchestra\OpenApiDocBundle\Describer\OperationDescriber:
         arguments:
             $parsers: !tagged_iterator { tag: 'openapi_doc.operation_parser' }

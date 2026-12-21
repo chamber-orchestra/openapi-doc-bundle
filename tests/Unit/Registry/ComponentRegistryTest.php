@@ -23,10 +23,19 @@ class ComponentRegistryTest extends TestCase
         self::assertSame([], $this->registry->getAll());
     }
 
+    public function testFindReturnsTheRegisteredComponentOrNull(): void
+    {
+        self::assertNull($this->registry->find('missing'));
+        $component = new Component();
+        $component->id = 'Found';
+        $this->registry->register($component);
+        self::assertSame($component, $this->registry->find('Found'));
+    }
+
     public function testRegisterAndRetrieve(): void
     {
-        $component             = new Component();
-        $component->id         = 'UserView';
+        $component = new Component();
+        $component->id = 'UserView';
         $component->properties = [Property::factory('name', 'string')];
 
         $this->registry->register($component);
@@ -39,12 +48,12 @@ class ComponentRegistryTest extends TestCase
 
     public function testDuplicateRegistrationIsIgnored(): void
     {
-        $first             = new Component();
-        $first->id         = 'Same';
+        $first = new Component();
+        $first->id = 'Same';
         $first->properties = [Property::factory('original', 'string')];
 
-        $second             = new Component();
-        $second->id         = 'Same';
+        $second = new Component();
+        $second->id = 'Same';
         $second->properties = [Property::factory('override', 'integer')];
 
         $this->registry->register($first);
@@ -58,10 +67,10 @@ class ComponentRegistryTest extends TestCase
 
     public function testMultipleComponents(): void
     {
-        $a     = new Component();
+        $a = new Component();
         $a->id = 'ModelA';
 
-        $b     = new Component();
+        $b = new Component();
         $b->id = 'ModelB';
 
         $this->registry->register($a);
@@ -72,13 +81,13 @@ class ComponentRegistryTest extends TestCase
 
     public function testRegisterReturnsSameModelOnDuplicate(): void
     {
-        $component     = new Component();
+        $component = new Component();
         $component->id = 'Comp';
 
         $returned = $this->registry->register($component);
         self::assertSame($component, $returned);
 
-        $duplicate     = new Component();
+        $duplicate = new Component();
         $duplicate->id = 'Comp';
 
         $returned2 = $this->registry->register($duplicate);

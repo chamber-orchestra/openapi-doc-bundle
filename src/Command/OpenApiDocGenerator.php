@@ -8,7 +8,6 @@ use ChamberOrchestra\OpenApiDocBundle\Builder\DocumentBuilder;
 use ChamberOrchestra\OpenApiDocBundle\Describer\OperationDescriber;
 use ChamberOrchestra\OpenApiDocBundle\Exception\DescriberException;
 use ChamberOrchestra\OpenApiDocBundle\Locator\Locator;
-use Exception;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -48,7 +47,7 @@ class OpenApiDocGenerator extends AbstractCommand
         $src = $input->getOption('src') ?: $this->kernel->getProjectDir().'/src';
         $outputFile = $input->getOption('output') ?: $this->kernel->getProjectDir().'/doc.yaml';
 
-        if (!is_dir($src)) {
+        if (!\is_dir($src)) {
             $this->io->error('Passed src is invalid');
 
             return Command::FAILURE;
@@ -61,15 +60,15 @@ class OpenApiDocGenerator extends AbstractCommand
             try {
                 $this->operationDescriber->describe($class);
             } catch (DescriberException $e) {
-                $this->io->warning(sprintf('Skipping class %s: %s', $class, $e->getMessage()));
+                $this->io->warning(\sprintf('Skipping class %s: %s', $class, $e->getMessage()));
             }
         }
 
         $protoData = [];
-        if (file_exists($proto)) {
+        if (\file_exists($proto)) {
             try {
                 $protoData = Yaml::parseFile($proto);
-            } catch (Exception $exception) {
+            } catch (\Exception $exception) {
                 $this->io->error('Error with proto file parsing: '.$exception->getMessage());
 
                 return Command::FAILURE;
@@ -87,18 +86,15 @@ class OpenApiDocGenerator extends AbstractCommand
 
     private function write(array $data, string $file): void
     {
-        $yaml = Yaml::dump($data, 10, 4, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
+        $yaml = Yaml::dump($data, 10, 4, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_OBJECT_AS_MAP);
 
         // PHP array key coercion turns '200' into int 200, so the YAML dumper
         // outputs bare integer keys. OpenAPI 3.x requires string keys for HTTP
         // status codes. Quote every 3-digit numeric key that appears alone on a line.
-        $yaml = preg_replace('/^( +)([1-5]\d{2}):$/m', '$1\'$2\':', $yaml);
+        $yaml = \preg_replace('/^( +)([1-5]\d{2}):$/m', '$1\'$2\':', $yaml);
 
-        if (false === file_put_contents($file, $yaml)) {
-            throw new \RuntimeException(sprintf(
-                'Failed to write documentation to "%s". Check that the directory exists and is writable.',
-                $file
-            ));
+        if (false === \file_put_contents($file, $yaml)) {
+            throw new \RuntimeException(\sprintf('Failed to write documentation to "%s". Check that the directory exists and is writable.', $file));
         }
     }
 }

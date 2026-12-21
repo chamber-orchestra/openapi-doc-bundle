@@ -137,7 +137,7 @@ class TextTypeHandlerTest extends TestCase
     private function makeConfig(array $constraints): FormConfigInterface
     {
         $config = $this->createMock(FormConfigInterface::class);
-        $config->method('getOption')->with('constraints')->willReturn($constraints);
+        $config->expects(self::once())->method('getOption')->with('constraints')->willReturn($constraints);
 
         return $config;
     }

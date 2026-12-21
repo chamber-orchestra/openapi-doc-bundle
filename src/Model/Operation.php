@@ -8,6 +8,9 @@ use ChamberOrchestra\OpenApiDocBundle\Attribute\ResponseShape;
 
 class Operation extends Model
 {
+    /** @var list<string>|null Serializer groups for opted-in response DTOs. */
+    public ?array $responseGroups = null;
+
     public string $path = '';
     public string $method = '';
     public array $parameters = [];

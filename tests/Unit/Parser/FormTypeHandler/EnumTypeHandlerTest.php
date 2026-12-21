@@ -61,7 +61,7 @@ class EnumTypeHandlerTest extends TestCase
      */
     private function makeConfig(bool $multiple, array $choices): FormConfigInterface
     {
-        $config = $this->createMock(FormConfigInterface::class);
+        $config = $this->createStub(FormConfigInterface::class);
         $config->method('getOption')->willReturnMap([
             ['multiple', null, null, $multiple],
             ['choices', null, null, $choices],
