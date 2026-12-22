@@ -89,7 +89,11 @@ final class SerializerProjectionTest extends TestCase
         [$paths] = $serializer->serializePaths([$op], null);
         self::assertSame($op->parameters, $paths[$op->path]['get']['parameters']);
 
-        unset($op->parameters[0], $op->parameters[1]);
+        $op->parameters = [$op->parameters[2], $op->parameters[0], $op->parameters[1]];
+        [$paths] = $serializer->serializePaths([$op], null);
+        self::assertSame($op->parameters, $paths[$op->path]['get']['parameters']);
+
+        $op->parameters = [2 => $op->parameters[0]];
         [$paths] = $serializer->serializePaths([$op], null);
         self::assertSame($op->parameters, $paths[$op->path]['get']['parameters']);
     }

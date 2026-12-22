@@ -227,6 +227,10 @@ class OpenApiSerializer
 
     private function hasQueryCursor(array $parameters): bool
     {
+        if ('cursor' === ($parameters[0]['name'] ?? null) && 'query' === ($parameters[0]['in'] ?? null)) {
+            return true;
+        }
+
         $index = \array_search('cursor', \array_column($parameters, 'name'), true);
         if (false === $index) {
             return false;
