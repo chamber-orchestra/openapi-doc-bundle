@@ -34,22 +34,22 @@ class DocumentBuilder
     ];
 
     public function build(
-        array  $protoData = [],
+        array $protoData = [],
         string $version = '1.0.0',
         string $title = 'API Documentation',
     ): array {
-        $protoSchemes    = $protoData['components']['securitySchemes'] ?? [];
-        $firstScheme     = !empty($protoSchemes) ? array_key_first($protoSchemes) : null;
+        $protoSchemes = $protoData['components']['securitySchemes'] ?? [];
+        $firstScheme = !empty($protoSchemes) ? \array_key_first($protoSchemes) : null;
 
-        $protoResponseNames = array_keys($protoData['components']['responses'] ?? []);
+        $protoResponses = $protoData['components']['responses'] ?? [];
         $autoResponses = [];
         foreach (self::AUTO_RESPONSE_NAMES as $status => $name) {
-            if (in_array($name, $protoResponseNames, true)) {
+            if (\array_key_exists($name, $protoResponses)) {
                 $autoResponses[$status] = $name;
             }
         }
 
-        $protoSchemaNames = array_keys($protoData['components']['schemas'] ?? []);
+        $protoSchemaNames = \array_keys($protoData['components']['schemas'] ?? []);
 
         [$paths, $excludedIds] = $this->serializer->serializePaths(
             $this->operationRegistry->getAll(),
@@ -66,9 +66,9 @@ class DocumentBuilder
         $components = $this->mergeProto($components, $protoData);
 
         return [
-            'openapi'    => '3.0.1',
-            'info'       => ['version' => $version, 'title' => $title],
-            'paths'      => $paths,
+            'openapi' => '3.0.1',
+            'info' => ['version' => $version, 'title' => $title],
+            'paths' => $paths,
             'components' => $components,
         ];
     }
@@ -81,7 +81,7 @@ class DocumentBuilder
             $components['securitySchemes'] = $protoComponents['securitySchemes'];
         }
 
-        $components['schemas'] = array_merge(
+        $components['schemas'] = \array_merge(
             $components['schemas'] ?? [],
             $protoComponents['schemas'] ?? [],
         );
