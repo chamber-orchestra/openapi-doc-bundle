@@ -32,8 +32,8 @@ class ResponseParser implements OperationParserInterface
         // #[Operation(responses: [...])]. Only matching on 2xx (not all statuses) so that
         // an action which documents only error codes (e.g. '422') still gets the reflected
         // success response added — otherwise the main contract silently disappears.
-        foreach (\array_keys($model->responses) as $status) {
-            if (1 === \preg_match('/^2\d\d$/', (string) $status)) {
+        foreach ($model->responses as $status => $_) {
+            if (\is_int($status) ? $status >= 200 && $status < 300 : 1 === \preg_match('/^2\d\d$/', $status)) {
                 return $model;
             }
         }
