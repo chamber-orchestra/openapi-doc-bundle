@@ -23,6 +23,18 @@ php bin/console openapi-doc:generate \
 composer install
 ```
 
+## Schema generation and regression checks
+
+- `#[JsonSchema]` opts a DTO into Symfony's OpenAPI 3.0 dialect through `src/JsonSchema/DtoSchemaDescriber.php`. Keep legacy parsers available. Check input and output separately, including explicit empty groups, nullable fields, required properties and nested references.
+- Scope schema, parameter and media reuse to one document. Keep endpoint overrides, validation groups, response status, content type and pagination metadata isolated. Preserve the priority of explicit `proto.yaml` schemas.
+- In `src/Serializer/OpenApiSerializer.php`, expanding query parameters does not prove their component is unused. Check surviving references in paths and schemas, including cycles and shared components, before dropping a candidate.
+
+```sh
+vendor/bin/phpunit --filter 'JsonSchemaIntegrationTest|MappedArgumentsTest|DocumentTraversalTest|ReferencedSchemasTest|SchemaReuseTest|OpenApi30SchemaNormalizerTest'
+```
+
+When profiling [large documents](README.md#large-openapi-documents), compare generated JSON and YAML before timing. Include first, late and missing references.
+
 ## Architecture
 
 ### Generation pipeline
@@ -105,4 +117,4 @@ Used to supply:
 - `Property::$required` (`?bool`) — whether this property belongs in its parent component's `required[]` list
 - `Property::$requiredProperties` (`array`) — required sub-property names for inline object schemas (type: object); set by `RepeatedTypeHandler`
 - `Component::$required` (`array`) — list of required property names, emitted at schema level (valid OAS 3.0)
-- `OperationRegistry` tracks `$excludedComponentIds` (GET/DELETE request form schemas expanded as query params); passed to `ComponentRegistry::getAll()`
+- `OperationRegistry` tracks `$excludedComponentIds` (GET/DELETE/HEAD request form schemas expanded as query params); passed to `ComponentRegistry::getAll()`
