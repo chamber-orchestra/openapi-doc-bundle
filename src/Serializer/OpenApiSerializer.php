@@ -54,7 +54,7 @@ class OpenApiSerializer
         // Keep expansions local to this build: callers can mutate components between builds.
         $queryExpansions = [];
         $keyedQueries = [];
-        $responseSchemas = [];
+        $responseMedia = [];
         $componentResponses = [];
         $requestMedia = [];
         $requestBodies = [];
@@ -100,12 +100,12 @@ class OpenApiSerializer
                         continue;
                     }
                     $responses[$httpStatus]['description'] = $response->id ?? 'Successful response';
-                    $responses[$httpStatus]['content'][$content]['schema'] = $this->buildResponseSchema(
+                    $responses[$httpStatus]['content'][$content] = $this->buildResponseMedia(
                         $response,
                         $operation->responseShape,
                         $operation->id,
                         $protoSchemaNames,
-                        $responseSchemas,
+                        $responseMedia,
                         $operation->metadataSchema,
                     );
                     if ($shared) {
@@ -226,7 +226,7 @@ class OpenApiSerializer
         }
 
         if ([] !== $excludedIds) {
-            $referenced = $this->referencedComponentIds($paths);
+            $referenced = $this->referencedComponentIds($paths, $excludedIds);
             $excludedIds = \array_values(\array_filter($excludedIds, static fn (string $id): bool => !isset($referenced[$id])));
         }
 
@@ -393,7 +393,7 @@ class OpenApiSerializer
     }
 
     /**
-     * Build the OpenAPI schema for a 2xx success payload, applying the {@see ResponseShape}
+     * Build a reusable media entry for a 2xx success payload, applying the {@see ResponseShape}
      * envelope around the entity component.
      *
      * The project's view layer (chamber-orchestra/view-bundle) wraps every successful response
@@ -413,12 +413,12 @@ class OpenApiSerializer
      *
      * @return array<string, mixed>
      */
-    private function buildResponseSchema(
+    private function buildResponseMedia(
         Component $entity,
         ?ResponseShape $shape,
         ?string $operationId,
         array $protoSchemaNames,
-        array &$responseSchemas,
+        array &$responseMedia,
         ?object $metadataSchema = null,
     ): array {
         $shape ??= ResponseShape::ITEM;
@@ -427,21 +427,21 @@ class OpenApiSerializer
             // Even an explicit "PaginationMetadata" must not bypass validation of the implicit default.
             $metadataId = (string) ($metadataSchema->id ?? self::PAGINATION_METADATA_SCHEMA);
 
-            return $responseSchemas['custom'][$entityId][$metadataId] ??= $this->buildPaginatedSchema(
+            return $responseMedia['custom'][$entityId][$metadataId] ??= ['schema' => $this->buildPaginatedSchema(
                 ['$ref' => '#/components/schemas/'.$entityId],
                 $operationId,
                 $protoSchemaNames,
                 $metadataId,
-            );
+            )];
         }
 
-        if (isset($responseSchemas[$shape->value][$entityId])) {
-            return $responseSchemas[$shape->value][$entityId];
+        if (isset($responseMedia[$shape->value][$entityId])) {
+            return $responseMedia[$shape->value][$entityId];
         }
 
         $entityRef = ['$ref' => '#/components/schemas/'.$entityId];
 
-        return $responseSchemas[$shape->value][$entityId] = match ($shape) {
+        $schema = match ($shape) {
             ResponseShape::ITEM => [
                 'type' => 'object',
                 'properties' => ['data' => $entityRef],
@@ -461,6 +461,8 @@ class OpenApiSerializer
                 null,
             ),
         };
+
+        return $responseMedia[$shape->value][$entityId] = ['schema' => $schema];
     }
 
     /**
@@ -553,7 +555,7 @@ class OpenApiSerializer
         // A query-only request component may also be reached from another schema,
         // including a JsonSchema DTO that bridges a legacy Form/View contract.
         // Retain referenced definitions instead of publishing dangling references.
-        $referenced = $this->referencedComponentIds($data);
+        $referenced = $this->referencedComponentIds($data, $excludedIds, schemas: true);
         foreach ($excludedIds as $id) {
             if (!isset($referenced[$id])) {
                 unset($data[$id]);
@@ -563,16 +565,41 @@ class OpenApiSerializer
         return ['schemas' => $data];
     }
 
-    /** @return array<string, true> */
-    private function referencedComponentIds(array $data): array
+    /**
+     * @param string[] $excludedIds
+     *
+     * @return array<array-key, true>
+     */
+    private function referencedComponentIds(array $data, array $excludedIds, bool $schemas = false): array
     {
+        // Keep the extra lookup bounded. Large query-only documents can have
+        // thousands of candidates but almost no references to index.
+        $wanted = null;
+        if (\count($excludedIds) <= 128) {
+            $wanted = [];
+            foreach ($excludedIds as $id) {
+                if (!$schemas || isset($data[$id])) {
+                    $wanted[$id] = true;
+                }
+            }
+            if ([] === $wanted) {
+                return [];
+            }
+        }
+
         $referenced = [];
         $pending = [$data];
         while ([] !== $pending) {
             $schema = \array_pop($pending);
             foreach ($schema as $key => $value) {
                 if ('$ref' === $key && \is_string($value) && \str_starts_with($value, '#/components/schemas/')) {
-                    $referenced[\substr($value, \strlen('#/components/schemas/'))] = true;
+                    $id = \substr($value, \strlen('#/components/schemas/'));
+                    if (null === $wanted || isset($wanted[$id])) {
+                        $referenced[$id] = true;
+                        if (null !== $wanted && \count($referenced) === \count($wanted)) {
+                            return $referenced;
+                        }
+                    }
                 } elseif (\is_array($value) || $value instanceof \ArrayObject) {
                     $pending[] = $value;
                 }
