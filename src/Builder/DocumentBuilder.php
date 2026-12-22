@@ -43,9 +43,11 @@ class DocumentBuilder
 
         $protoResponses = $protoData['components']['responses'] ?? [];
         $autoResponses = [];
-        foreach (self::AUTO_RESPONSE_NAMES as $status => $name) {
-            if (\array_key_exists($name, $protoResponses)) {
-                $autoResponses[$status] = $name;
+        if ([] !== $protoResponses) {
+            foreach (self::AUTO_RESPONSE_NAMES as $status => $name) {
+                if (\array_key_exists($name, $protoResponses)) {
+                    $autoResponses[$status] = $name;
+                }
             }
         }
 
