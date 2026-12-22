@@ -53,6 +53,7 @@ class OpenApiSerializer
         $excludedIds = [];
         // Keep expansions local to this build: callers can mutate components between builds.
         $queryExpansions = [];
+        $keyedQueries = [];
         $responseSchemas = [];
         $requestMedia = [];
         $defaultSecurity = null;
@@ -133,7 +134,7 @@ class OpenApiSerializer
             }
 
             if ([] !== $operation->mappedQueries) {
-                $this->appendMappedQueries($pathData, $operation, $queryExpansions);
+                $this->appendMappedQueries($pathData, $operation, $queryExpansions, $keyedQueries);
             }
 
             // For cursor-paginated endpoints, auto-inject `cursor` if not already present.
@@ -225,7 +226,7 @@ class OpenApiSerializer
         return [$paths, $excludedIds];
     }
 
-    private function appendMappedQueries(array &$pathData, Operation $operation, array &$queryExpansions): void
+    private function appendMappedQueries(array &$pathData, Operation $operation, array &$queryExpansions, array &$keyedQueries): void
     {
         $existing = $operation->queryParameters;
         foreach ($pathData['parameters'] ?? [] as $parameter) {
@@ -236,18 +237,22 @@ class OpenApiSerializer
 
         foreach ($operation->mappedQueries as ['component' => $component, 'key' => $key, 'required' => $required]) {
             if (null !== $key) {
-                $params = [[
-                    'name' => $key, 'in' => 'query', 'required' => $required,
-                    'style' => 'deepObject', 'explode' => true,
-                    'schema' => ['$ref' => '#/components/schemas/'.$component->id],
-                ]];
-            } else {
-                $id = \spl_object_id($component);
-                [$params] = $queryExpansions[$id] ??= $this->requestToQueryParams($component);
-                if (!$required) {
-                    // Derive the optional projection once without rereading the DTO or changing required endpoints.
-                    $params = $queryExpansions[$id]['optional'] ??= $this->optionalQueryParameters($params);
+                if (!isset($existing[$key])) {
+                    $existing[$key] = true;
+                    $pathData['parameters'][] = $keyedQueries[(int) $required][(string) $component->id][$key] ??= [
+                        'name' => $key, 'in' => 'query', 'required' => $required,
+                        'style' => 'deepObject', 'explode' => true,
+                        'schema' => ['$ref' => '#/components/schemas/'.$component->id],
+                    ];
                 }
+                continue;
+            }
+
+            $id = \spl_object_id($component);
+            [$params] = $queryExpansions[$id] ??= $this->requestToQueryParams($component);
+            if (!$required) {
+                // Derive the optional projection once without rereading the DTO or changing required endpoints.
+                $params = $queryExpansions[$id]['optional'] ??= $this->optionalQueryParameters($params);
             }
 
             foreach ($params as $parameter) {
