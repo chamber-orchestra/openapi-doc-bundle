@@ -526,12 +526,15 @@ class OpenApiSerializer
             // Specification extensions (x-* keys, validated by the Extension attribute) —
             // appended last so they can never shadow structural keys.
             if ($componentData instanceof \ArrayObject) {
-                // A plain ArrayObject cannot change unrelated keys when an extension is added.
-                $existing = \ArrayObject::class === $componentData::class && [] !== $component->extensions
-                    ? $componentData->getArrayCopy()
-                    : null;
+                // Direct lookups include null values. A snapshot pays off for wider extension sets.
+                // Subclasses may override offsetExists or mutate other keys on assignment.
+                $plain = \ArrayObject::class === $componentData::class;
+                $existing = $plain && \count($component->extensions) > 8 ? $componentData->getArrayCopy() : null;
                 foreach ($component->extensions as $name => $value) {
-                    if (!\array_key_exists($name, $existing ?? $componentData->getArrayCopy())) {
+                    $defined = $plain && null === $existing
+                        ? $componentData->offsetExists($name)
+                        : \array_key_exists($name, $existing ?? $componentData->getArrayCopy());
+                    if (!$defined) {
                         $componentData[$name] = $value;
                     }
                 }

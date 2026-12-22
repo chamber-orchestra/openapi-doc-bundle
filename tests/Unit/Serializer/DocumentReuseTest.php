@@ -111,4 +111,27 @@ final class DocumentReuseTest extends TestCase
         self::assertSame(['type' => 'object', 'x-old' => null, 'x-a' => false, 'x-b' => ['test'], 'x-c' => 0], $data->getArrayCopy());
         self::assertSame(['type' => 'object', 'x-old' => null], $source->getArrayCopy());
     }
+
+    public function testArrayObjectSubclassesAndWideExtensionSetsPreserveExistingKeys(): void
+    {
+        $custom = new class(['x-null' => null]) extends \ArrayObject {
+            public function offsetExists(mixed $key): bool
+            {
+                return false;
+            }
+        };
+        foreach ([$custom, new \ArrayObject(['x-null' => null])] as $source) {
+            foreach ([1, 8, 9, 32] as $width) {
+                $component = new Component();
+                $component->schema = $source;
+                $component->id = 'Dto';
+                $component->extensions = ['x-null' => 'ignored'];
+                for ($i = 1; $i < $width; ++$i) {
+                    $component->extensions['x-'.$i] = $i;
+                }
+                $schema = (new OpenApiSerializer())->serializeComponents([$component])['schemas']['Dto'];
+                self::assertSame(['x-null' => null] + $component->extensions, $schema->getArrayCopy());
+            }
+        }
+    }
 }
