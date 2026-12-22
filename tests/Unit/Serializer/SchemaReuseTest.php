@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ChamberOrchestra\OpenApiDocBundle\Tests\Unit\Serializer;
 
+use ChamberOrchestra\OpenApiDocBundle\Model\Component;
 use ChamberOrchestra\OpenApiDocBundle\Model\Operation;
 use ChamberOrchestra\OpenApiDocBundle\Model\Property;
 use ChamberOrchestra\OpenApiDocBundle\Serializer\OpenApiSerializer;
@@ -57,5 +58,60 @@ final class SchemaReuseTest extends TestCase
         self::assertSame([], $paths['/plain']['post']['responses']);
         [$next] = $this->serializer->serializePaths([$protected], null, [401 => 'Next']);
         self::assertSame('#/components/responses/Next', $next['/lookup/{key}']['post']['responses'][401]['$ref']);
+    }
+
+    public function testBodyShapeContentTypesAndRequiredFlagsRemainIndependent(): void
+    {
+        $component = new Component();
+        $component->id = 'SharedInput';
+        $single = new Operation();
+        $single->path = '/single';
+        $single->method = 'POST';
+        $single->request = $component;
+        $single->mappedBodyRequired = true;
+        $batch = clone $single;
+        $batch->path = '/batch';
+        $batch->mappedBodyIsList = true;
+        $batch->mappedContentTypes = ['application/json', 'application/xml'];
+        $batch->mappedBodyRequired = false;
+        $patch = clone $single;
+        $patch->path = '/patch';
+        $patch->requestContentType = 'multipart/form-data';
+        $patch->mappedBodyRequired = null;
+
+        [$paths] = $this->serializer->serializePaths([$single, $batch, $patch], null);
+        $ref = ['$ref' => '#/components/schemas/SharedInput'];
+        $body = $paths['/single']['post']['requestBody'];
+        self::assertSame($ref, $body['content']['application/json']['schema']);
+        self::assertTrue($body['required']);
+        $body = $paths['/batch']['post']['requestBody'];
+        self::assertFalse($body['required']);
+        self::assertSame(['type' => 'array', 'items' => $ref], $body['content']['application/xml']['schema']);
+        self::assertSame(['content' => ['multipart/form-data' => ['schema' => $ref]]], $paths['/patch']['post']['requestBody']);
+    }
+
+    public function testSharedRateHeadersRetainRetryAfterAndNeverAlterResponseReferences(): void
+    {
+        $component = new Component();
+        $component->id = 'Book';
+        $first = new Operation();
+        $first->method = 'GET';
+        $first->path = '/exposed';
+        $first->responses = [200 => $component, 401 => 'Unauthorized'];
+        $first->validationStatuses = [422 => true];
+        $first->rateLimited = true;
+        $first->exposeRateLimitHeaders = true;
+        $second = clone $first;
+        $second->path = '/hidden';
+        $second->exposeRateLimitHeaders = false;
+
+        [$paths] = $this->serializer->serializePaths([$first, $second], null);
+        $responses = $paths['/exposed']['get']['responses'];
+        self::assertSame(['X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset'], \array_keys($responses[200]['headers']));
+        self::assertSame($responses[200]['headers'], $responses[422]['headers']);
+        self::assertSame(['$ref' => '#/components/responses/Unauthorized'], $responses[401]);
+        self::assertSame(['Retry-After', ...\array_keys($responses[200]['headers'])], \array_keys($responses[429]['headers']));
+        self::assertArrayNotHasKey('headers', $paths['/hidden']['get']['responses'][200]);
+        self::assertSame(['Retry-After'], \array_keys($paths['/hidden']['get']['responses'][429]['headers']));
     }
 }

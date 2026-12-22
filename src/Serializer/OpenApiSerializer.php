@@ -54,6 +54,7 @@ class OpenApiSerializer
         // Keep expansions local to this build: callers can mutate components between builds.
         $queryExpansions = [];
         $responseSchemas = [];
+        $requestMedia = [];
         $autoRefs = [];
         foreach ($autoResponses as $status => $name) {
             $autoRefs[$status] = ['$ref' => '#/components/responses/'.$name];
@@ -109,11 +110,17 @@ class OpenApiSerializer
                     }
                 } else {
                     $contentTypes = $operation->mappedContentTypes ?: [$operation->requestContentType ?? 'application/json'];
-                    $schema = ['$ref' => '#/components/schemas/'.$operation->request->id];
-                    if ($operation->mappedBodyIsList) {
-                        $schema = ['type' => 'array', 'items' => $schema];
+                    // The same input can be accepted as a single object or a list.
+                    // Media types and the required flag are specific to the operation.
+                    $requestId = (string) $operation->request->id;
+                    $list = (int) $operation->mappedBodyIsList;
+                    if (!isset($requestMedia[$list][$requestId])) {
+                        $schema = ['$ref' => '#/components/schemas/'.$requestId];
+                        $requestMedia[$list][$requestId] = [
+                            'schema' => $list ? ['type' => 'array', 'items' => $schema] : $schema,
+                        ];
                     }
-                    $pathData['requestBody']['content'] = \array_fill_keys($contentTypes, ['schema' => $schema]);
+                    $pathData['requestBody']['content'] = \array_fill_keys($contentTypes, $requestMedia[$list][$requestId]);
                     if (null !== $operation->mappedBodyRequired) {
                         $pathData['requestBody']['required'] = $operation->mappedBodyRequired;
                     }
