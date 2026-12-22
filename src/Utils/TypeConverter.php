@@ -67,7 +67,7 @@ class TypeConverter
             // Cache only canonical names, so aliases and varying case never grow the index.
             return $this->enumSchemas[$enum->getName()] = [
                 'type' => 'int' === $backingType ? 'integer' : 'string',
-                'enum' => \array_map(static fn (\BackedEnum $c) => $c->value, $cases),
+                'enum' => \array_column($cases, 'value'),
             ];
         }
 
