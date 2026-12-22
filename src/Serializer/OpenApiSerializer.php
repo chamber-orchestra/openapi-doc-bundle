@@ -485,6 +485,21 @@ class OpenApiSerializer
         return $referenced;
     }
 
+    // PHP shares these constant arrays until a field adds its own constraints.
+    private const array SCALAR_SCHEMAS = [
+        'string' => ['type' => 'string'],
+        'integer' => ['type' => 'integer'],
+        'number' => ['type' => 'number'],
+        'boolean' => ['type' => 'boolean'],
+    ];
+
+    private const array NULLABLE_SCALAR_SCHEMAS = [
+        'string' => ['type' => 'string', 'nullable' => true],
+        'integer' => ['type' => 'integer', 'nullable' => true],
+        'number' => ['type' => 'number', 'nullable' => true],
+        'boolean' => ['type' => 'boolean', 'nullable' => true],
+    ];
+
     public function propertyToArray(Property $property): array
     {
         $data = [];
@@ -505,10 +520,9 @@ class OpenApiSerializer
                 $data[$key][] = $nullAlternative;
             }
         } else {
-            $data['type'] = $property->type;
-            if ($property->nullable) {
-                $data['nullable'] = true;
-            }
+            $data = $property->nullable
+                ? (self::NULLABLE_SCALAR_SCHEMAS[$property->type] ?? ['type' => $property->type, 'nullable' => true])
+                : (self::SCALAR_SCHEMAS[$property->type] ?? ['type' => $property->type]);
         }
 
         if (null !== $property->format) {
@@ -535,7 +549,9 @@ class OpenApiSerializer
             }
         }
 
-        $data += $property->attributes;
+        if ([] !== $property->attributes) {
+            $data += $property->attributes;
+        }
 
         return $data;
     }
