@@ -650,7 +650,7 @@ class OpenApiSerializer
             } elseif ([] !== $property->oneOf || [] !== $property->anyOf) {
                 $schema = $this->propertyToArray($property);
             } else {
-                $schema['type'] = $property->type;
+                $schema = self::SCALAR_SCHEMAS[$property->type ?? ''] ?? ['type' => $property->type];
                 if (!empty($property->enum)) {
                     $schema['enum'] = $property->enum;
                 }

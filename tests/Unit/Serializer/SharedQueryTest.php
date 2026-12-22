@@ -12,6 +12,28 @@ use PHPUnit\Framework\TestCase;
 
 final class SharedQueryTest extends TestCase
 {
+    public function testLegacyScalarsDoNotShareTheirFieldSpecificConstraints(): void
+    {
+        $component = new Component();
+        $component->id = 'Filters';
+        $date = Property::factory('date', 'string', 'date-time');
+        $kind = Property::factory('kind', 'string');
+        $kind->enum = ['A', 'B'];
+        $component->properties = [$date, $kind, Property::factory('text', 'string'), Property::factory('unset')];
+        $op = new Operation();
+        $op->method = 'GET';
+        $op->path = '/filters';
+        $op->request = $component;
+        [$paths] = (new OpenApiSerializer())->serializePaths([$op], null);
+        $parameters = $paths['/filters']['get']['parameters'];
+        self::assertSame([
+            ['type' => 'string', 'format' => 'date-time'],
+            ['type' => 'string', 'enum' => ['A', 'B']],
+            ['type' => 'string'],
+            ['type' => null],
+        ], \array_column($parameters, 'schema'));
+    }
+
     public function testWideFormsAndSchemasReadRequiredNamesOnceAndKeepStrictMatching(): void
     {
         $required = ['42'];
