@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChamberOrchestra\OpenApiDocBundle\Tests\Integrational\Parser;
 
 use ArrayObject;
+use ChamberOrchestra\OpenApiDocBundle\Model\Operation;
 use ChamberOrchestra\OpenApiDocBundle\Parser\FormParser;
 use ChamberOrchestra\OpenApiDocBundle\Parser\FormTypeHandler\CheckboxTypeHandler;
 use ChamberOrchestra\OpenApiDocBundle\Parser\FormTypeHandler\ChoiceTypeHandler;
@@ -23,6 +24,7 @@ use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Form\ConstrainedFormType;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Form\EnumChoiceFormType;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Form\ExtendedFormType;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Form\NestedFormType;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Form\OptionalQueryFormType;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Form\RecursiveFormType;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Form\SimpleFormType;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Integrational\AbstractIntegrationTestCase;
@@ -44,7 +46,7 @@ class FormParserTest extends AbstractIntegrationTestCase
 
         // Build handlers with an ArrayObject so Collection/Repeated can reference
         // the same iterable without a circular constructor dependency.
-        $handlersContainer = new ArrayObject();
+        $handlersContainer = new \ArrayObject();
 
         $collectionHandler = new CollectionTypeHandler($formFactory, $handlersContainer, $this->describer);
         $repeatedHandler = new RepeatedTypeHandler($formFactory, $handlersContainer, $this->describer);
@@ -234,6 +236,23 @@ class FormParserTest extends AbstractIntegrationTestCase
             '#/components/schemas/SimpleFormType',
             $schema['properties']['simple']['$ref']
         );
+    }
+
+    public function testOptionalQueryFieldsAllowNullInEnumsAndReferences(): void
+    {
+        $op = new Operation();
+        $op->path = '/search';
+        $op->method = 'GET';
+        $op->request = $this->describer->describe(OptionalQueryFormType::class);
+        [$paths] = $this->serializer->serializePaths([$op], null);
+        $params = $paths['/search']['get']['parameters'];
+        self::assertSame([false, false, false], \array_column($params, 'required'));
+        self::assertSame(['open', 'closed', null], $params[0]['schema']['enum']);
+        self::assertSame(['anyOf' => [
+            ['$ref' => '#/components/schemas/SimpleFormType'],
+            ['type' => 'string', 'nullable' => true, 'enum' => [null]],
+        ]], $params[1]['schema']);
+        self::assertSame(['$ref' => '#/components/schemas/SimpleFormType'], $params[2]['schema']);
     }
 
     // -------------------------------------------------------------------------

@@ -126,7 +126,7 @@ class OpenApiSerializer
                         $excludedIds[] = $excludedId;
                     }
                     if (!empty($queryParams)) {
-                        $pathData['parameters'] = \array_merge($pathData['parameters'] ?? [], $queryParams);
+                        $pathData['parameters'] = isset($pathData['parameters']) ? \array_merge($pathData['parameters'], $queryParams) : $queryParams;
                     }
                 } else {
                     $contentTypes = $operation->mappedContentTypes ?: [$operation->requestContentType ?? 'application/json'];
@@ -290,7 +290,7 @@ class OpenApiSerializer
     {
         $existing = $operation->queryParameters;
         foreach ($pathData['parameters'] ?? [] as $parameter) {
-            if ('query' === $parameter['in']) {
+            if ('query' === ($parameter['in'] ?? null)) {
                 $existing[$parameter['name']] = true;
             }
         }
@@ -313,6 +313,17 @@ class OpenApiSerializer
             if (!$required) {
                 // Derive the optional projection once without rereading the DTO or changing required endpoints.
                 $params = $queryExpansions[$id]['optional'] ??= $this->optionalQueryParameters($params);
+            }
+
+            // An ordinary properties map already has unique keys. Share its
+            // complete parameter list until a particular operation appends to it.
+            if ([] === $existing && !isset($pathData['parameters']) && 1 === \count($operation->mappedQueries)
+                && \is_array($component->schema) && \is_array($component->schema['properties'] ?? null)) {
+                if ([] !== $params) {
+                    $pathData['parameters'] = $params;
+                }
+
+                return;
             }
 
             foreach ($params as $parameter) {
@@ -610,6 +621,9 @@ class OpenApiSerializer
                         }
                     }
                 } elseif (\is_array($value) || $value instanceof \ArrayObject) {
+                    if ('schema' === $key && \is_array($value) && 1 === \count($value) && \is_string($value['type'] ?? null)) {
+                        continue;
+                    }
                     $pending[] = $value;
                 }
             }
@@ -755,19 +769,13 @@ class OpenApiSerializer
         $index = $this->indexRequiredNames($required);
 
         foreach ($component->properties as $property) {
-            $schema = [];
-            if (null !== $property->ref) {
-                $schema['$ref'] = '#/components/schemas/'.$property->ref->id;
-            } elseif ([] !== $property->oneOf || [] !== $property->anyOf) {
+            // Reuse simple field schemas, but preserve the full body contract
+            // for constrained values, collections, nested objects and references.
+            $schema = self::SCALAR_SCHEMAS[$property->type ?? ''] ?? null;
+            if (null === $schema || null !== $property->ref || [] !== $property->oneOf || [] !== $property->anyOf
+                || $property->nullable || null !== $property->format || [] !== $property->enum || [] !== $property->attributes
+                || null !== $property->items || [] !== $property->properties) {
                 $schema = $this->propertyToArray($property);
-            } else {
-                $schema = self::SCALAR_SCHEMAS[$property->type ?? ''] ?? ['type' => $property->type];
-                if (!empty($property->enum)) {
-                    $schema['enum'] = $property->enum;
-                }
-                if (!empty($property->format)) {
-                    $schema['format'] = $property->format;
-                }
             }
 
             $params[] = [

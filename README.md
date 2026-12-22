@@ -134,6 +134,11 @@ recursive properties and other operations using the same DTO. A custom resolver
 that produces a scalar or composed root cannot be expanded automatically; document
 that endpoint with explicit `queryParameters` and omit `request`.
 
+Form query parameters also retain the schema of each field, including collection
+items, nested properties, enum choices and validation constraints. Optional
+fields that allow null use an explicit null alternative for references and
+include null in nullable enums.
+
 The integration uses the application's real Symfony schema generator, so tagged
 class resolvers, property providers/enrichers and definition processors remain
 available. The component is experimental in Symfony 8.2; this integration is tested
@@ -703,6 +708,13 @@ and serializer groups. The generator shares compatible response and media
 schemas within one document. Keep input and output groups distinct whenever
 the exposed fields differ. The generator also stops scanning references once
 it has found all candidate components that must be retained.
+
+Operations with a single unkeyed query DTO and no existing parameters can
+reuse the entire parameter list. With 100 operations sharing a 20-field DTO,
+a local PHP 8.6 CLI benchmark used 69% less CPU time and 40% less additional
+peak memory for path serialization. This compares nine paired runs against
+`6108eae`. The JSON matched byte for byte. Routes with explicit overrides
+or multiple query DTOs still merge individual fields.
 
 Local PHP 8.6.0 measurements on macOS ARM64 compared the serializer before
 and after commit `ea685f8`. Each group contained 48 cases with identical

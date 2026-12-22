@@ -10,12 +10,10 @@ use ChamberOrchestra\OpenApiDocBundle\Model\Model;
 use ChamberOrchestra\OpenApiDocBundle\Model\Property;
 use ChamberOrchestra\OpenApiDocBundle\Parser\FormTypeHandler\AbstractFormTypeHandler;
 use ChamberOrchestra\OpenApiDocBundle\Parser\FormTypeHandler\FormTypeHandlerInterface;
-use ReflectionClass;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormTypeInterface;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\NotNull;
-use function in_array;
 
 class FormParser implements ComponentParserInterface
 {
@@ -28,14 +26,14 @@ class FormParser implements ComponentParserInterface
 
     public function supports(object $item): bool
     {
-        return $item instanceof ReflectionClass
-            && in_array(FormTypeInterface::class, $item->getInterfaceNames());
+        return $item instanceof \ReflectionClass
+            && $item->isSubclassOf(FormTypeInterface::class);
     }
 
     public function parse(Model $model, object $item): Model
     {
-        /* @var ReflectionClass $item */
-        /* @var Component $model */
+        /** @var \ReflectionClass $item */
+        /** @var Component $model */
         $form = $this->formFactory->create($item->getName());
 
         $model->id = $item->getShortName();
@@ -43,7 +41,7 @@ class FormParser implements ComponentParserInterface
         foreach ($form as $name => $child) {
             $config = $child->getConfig();
 
-            if ($config->getRequired()) {
+            if ($isRequired = $config->getRequired()) {
                 $required[] = $name;
             }
 
@@ -51,12 +49,10 @@ class FormParser implements ComponentParserInterface
             $model->properties[] = $property;
             $this->findFormType($property, $config);
 
-            if (!$config->getRequired()) {
+            if (!$isRequired) {
                 $constraints = $config->getOption('constraints') ?? [];
-                $hasNotNull = $this->hasConstraint($constraints, NotNull::class)
-                    || $this->hasConstraint($constraints, NotBlank::class);
-                if (!$hasNotNull) {
-                    $property->attributes['nullable'] = true;
+                if (!\array_any($constraints, static fn ($constraint): bool => $constraint instanceof NotNull || $constraint instanceof NotBlank)) {
+                    $property->nullable = true;
                 }
             }
         }
@@ -66,24 +62,13 @@ class FormParser implements ComponentParserInterface
         return $model;
     }
 
-    private function hasConstraint(array $constraints, string $class): bool
-    {
-        foreach ($constraints as $constraint) {
-            if ($constraint instanceof $class) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private function findFormType(Property $property, $config): void
     {
-        /* @var Component $childComponent */
         $type = $config->getType();
 
         if (!$builtinFormType = AbstractFormTypeHandler::getBuiltinFormType($type)) {
-            $childComponent = $this->describer->describe(get_class($type->getInnerType()));
+            /** @var Component $childComponent */
+            $childComponent = $this->describer->describe(\get_class($type->getInnerType()));
             $property->ref = $childComponent;
 
             return;
@@ -95,9 +80,9 @@ class FormParser implements ComponentParserInterface
         foreach ($this->handlers as $handler) {
             if ($handler->supports($blockPrefix)) {
                 $handler->handle($property, $config);
+
                 return;
             }
         }
     }
-
 }

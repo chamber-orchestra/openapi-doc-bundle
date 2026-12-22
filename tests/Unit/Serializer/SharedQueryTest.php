@@ -12,6 +12,75 @@ use PHPUnit\Framework\TestCase;
 
 final class SharedQueryTest extends TestCase
 {
+    public function testFormQueryFieldsKeepTheSameSchemaAsBodyProperties(): void
+    {
+        $tags = Property::factory('tags', 'array');
+        $tags->items = Property::factory('tag', 'string');
+        $tags->items->enum = ['red', 'green'];
+        $tags->attributes = ['minItems' => 1];
+        $range = Property::factory('range', 'object');
+        $range->properties = [Property::factory('from', 'integer')];
+        $range->requiredProperties = ['from'];
+        $choice = Property::factory('choice', 'string');
+        $choice->nullable = true;
+        $choice->enum = ['open', 'closed'];
+        $form = new Component();
+        $form->id = 'SearchForm';
+        $form->properties = [$tags, $range, $choice];
+        $form->required = ['tags'];
+        $serializer = new OpenApiSerializer();
+        $properties = $serializer->serializeComponents([$form])['schemas']['SearchForm']['properties'];
+        foreach (['GET', 'HEAD', 'DELETE'] as $method) {
+            $op = new Operation();
+            $op->path = '/search';
+            $op->method = $method;
+            $op->request = $form;
+            [$paths] = $serializer->serializePaths([$op], null);
+            $query = $paths['/search'][\strtolower($method)]['parameters'];
+            self::assertSame($properties, \array_column($query, 'schema', 'name'));
+            self::assertSame([true, false, false], \array_column($query, 'required'));
+        }
+    }
+
+    public function testMappedQueryDoesNotReadLocationOfReferenceOnlyParameter(): void
+    {
+        $dto = new Component();
+        $dto->id = 'Filter';
+        $dto->schema = ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']]];
+        $op = new Operation();
+        $op->method = 'GET';
+        $op->path = '/search';
+        $op->mappedQueries[] = ['component' => $dto, 'key' => null, 'required' => true];
+        $op->parameters = [['$ref' => '#/components/parameters/Language']];
+        [$paths] = (new OpenApiSerializer())->serializePaths([$op], null);
+        $parameters = $paths['/search']['get']['parameters'];
+        self::assertSame($op->parameters[0], $parameters[0]);
+        self::assertSame('id', $parameters[1]['name']);
+    }
+
+    public function testMappedParametersAreIsolatedAndEmptyQueriesStayAbsent(): void
+    {
+        $dto = new Component();
+        $dto->id = 'Filter';
+        $dto->schema = ['type' => 'object', 'properties' => ['page' => ['type' => 'integer']], 'required' => ['page']];
+        $op = new Operation();
+        $op->path = '/one';
+        $op->method = 'GET';
+        $op->mappedQueries[] = ['component' => $dto, 'key' => null, 'required' => true];
+        $other = clone $op;
+        $other->path = '/two';
+        $other->headerParameters['X-Language'] = [];
+        $serializer = new OpenApiSerializer();
+        [$paths] = $serializer->serializePaths([$op, $other], null);
+        self::assertCount(1, $paths['/one']['get']['parameters']);
+        self::assertCount(2, $paths['/two']['get']['parameters']);
+        $paths['/one']['get']['parameters'][0]['required'] = false;
+        self::assertTrue($paths['/two']['get']['parameters'][0]['required']);
+        $dto->schema['properties'] = [];
+        [$paths] = $serializer->serializePaths([$op], null);
+        self::assertArrayNotHasKey('parameters', $paths['/one']['get']);
+    }
+
     public function testLegacyScalarsDoNotShareTheirFieldSpecificConstraints(): void
     {
         $component = new Component();
