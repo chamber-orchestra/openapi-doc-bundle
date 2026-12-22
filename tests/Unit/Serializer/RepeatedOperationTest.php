@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ChamberOrchestra\OpenApiDocBundle\Tests\Unit\Serializer;
 
+use ChamberOrchestra\OpenApiDocBundle\Model\Component;
 use ChamberOrchestra\OpenApiDocBundle\Model\Operation;
 use ChamberOrchestra\OpenApiDocBundle\Serializer\OpenApiSerializer;
 use PHPUnit\Framework\TestCase;
@@ -45,5 +46,28 @@ final class RepeatedOperationTest extends TestCase
         self::assertSame([['oauth' => ['read']]], $paths['/third']['get']['security']);
         [$next] = $serializer->serializePaths([$first], 'bearer');
         self::assertSame([['bearer' => []]], $next['/first']['get']['security']);
+    }
+
+    public function testOptionalQueriesNeverChangeRequiredOnOtherOperations(): void
+    {
+        $component = new Component();
+        $component->id = 'Filter';
+        $component->schema = ['type' => 'object', 'properties' => ['id' => ['type' => 'integer'], 'tag' => ['type' => 'string']], 'required' => ['id']];
+        $optional = $this->operation('/optional');
+        $optional->mappedQueries = [['component' => $component, 'key' => null, 'required' => false]];
+        $required = $this->operation('/required');
+        $required->mappedQueries = [['component' => $component, 'key' => null, 'required' => true]];
+        $override = clone $optional;
+        $override->path = '/override';
+        $override->queryParameters = ['id' => ['required' => true, 'description' => 'manual']];
+        $serializer = new OpenApiSerializer();
+        [$paths] = $serializer->serializePaths([$optional, $required, $override], null);
+        self::assertFalse($paths['/optional']['get']['parameters'][0]['required']);
+        self::assertTrue($paths['/required']['get']['parameters'][0]['required']);
+        self::assertSame(['tag', 'id'], \array_column($paths['/override']['get']['parameters'], 'name'));
+        self::assertSame('manual', $paths['/override']['get']['parameters'][1]['description']);
+        $component->schema['required'] = [];
+        [$next] = $serializer->serializePaths([$required], null);
+        self::assertFalse($next['/required']['get']['parameters'][0]['required']);
     }
 }

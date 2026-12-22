@@ -238,19 +238,32 @@ class OpenApiSerializer
                     'schema' => ['$ref' => '#/components/schemas/'.$component->id],
                 ]];
             } else {
-                [$params] = $queryExpansions[\spl_object_id($component)] ??= $this->requestToQueryParams($component);
+                $id = \spl_object_id($component);
+                [$params] = $queryExpansions[$id] ??= $this->requestToQueryParams($component);
+                if (!$required) {
+                    // Derive the optional projection once without rereading the DTO or changing required endpoints.
+                    $params = $queryExpansions[$id]['optional'] ??= $this->optionalQueryParameters($params);
+                }
             }
 
             foreach ($params as $parameter) {
                 if (!isset($existing[$parameter['name']])) {
                     $existing[$parameter['name']] = true;
-                    if (!$required && $parameter['required']) {
-                        $parameter['required'] = false;
-                    }
                     $pathData['parameters'][] = $parameter;
                 }
             }
         }
+    }
+
+    private function optionalQueryParameters(array $parameters): array
+    {
+        foreach ($parameters as $i => $parameter) {
+            if ($parameter['required']) {
+                $parameters[$i]['required'] = false;
+            }
+        }
+
+        return $parameters;
     }
 
     private const array RATE_LIMIT_HEADERS = [
