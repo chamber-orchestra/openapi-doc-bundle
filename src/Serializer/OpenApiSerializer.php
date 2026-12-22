@@ -54,6 +54,10 @@ class OpenApiSerializer
         // Keep expansions local to this build: callers can mutate components between builds.
         $queryExpansions = [];
         $responseSchemas = [];
+        $autoRefs = [];
+        foreach ($autoResponses as $status => $name) {
+            $autoRefs[$status] = ['$ref' => '#/components/responses/'.$name];
+        }
 
         foreach ($operations as $operation) {
             if ('' === $operation->path || '' === $operation->method) {
@@ -188,7 +192,7 @@ class OpenApiSerializer
 
             // Auto-inject conventional 4xx response refs when proto.yaml defines them and the
             // operation hasn't already documented that status code explicitly.
-            $this->injectAutoResponses($responses, $operation, $autoResponses, $isProtected);
+            $this->injectAutoResponses($responses, $operation, $autoRefs, $isProtected);
 
             foreach ($operation->validationStatuses as $status => $_) {
                 $responses[$status] ??= ['description' => 'Request validation failed'];
@@ -267,8 +271,8 @@ class OpenApiSerializer
     }
 
     /**
-     * @param array<array-key, mixed>  $responses     mutated in place
-     * @param array<array-key, string> $autoResponses status → proto response name
+     * @param array<array-key, mixed>                 $responses     mutated in place
+     * @param array<array-key, array{'$ref': string}> $autoResponses references shared by this document
      */
     private function injectAutoResponses(array &$responses, Operation $operation, array $autoResponses, bool $isProtected): void
     {
@@ -277,7 +281,7 @@ class OpenApiSerializer
         }
 
         $hasForm = null !== $operation->request && null === $operation->mappedBodyRequired;
-        $hasPathParam = 1 === \preg_match('/\{[^}]+\}/', $operation->path);
+        $hasPathParam = isset($autoResponses[404]) && \str_contains($operation->path, '{') && 1 === \preg_match('/\{[^}]+\}/', $operation->path);
 
         $needed = \array_keys($operation->validationStatuses);
         if ($operation->rateLimited) {
@@ -301,7 +305,7 @@ class OpenApiSerializer
             if (isset($responses[$status]) || !isset($autoResponses[$status])) {
                 continue;
             }
-            $responses[$status] = ['$ref' => '#/components/responses/'.$autoResponses[$status]];
+            $responses[$status] = $autoResponses[$status];
         }
     }
 
