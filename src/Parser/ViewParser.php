@@ -92,11 +92,11 @@ class ViewParser implements ComponentParserInterface
             if ($property->isStatic()) {
                 continue;
             }
-            $parameter = $this->buildProperty($property, $model);
+            $type = $property->getType();
+            $parameter = $this->buildProperty($property, $model, $type);
             $parameter = $this->parser->parse($parameter, $property);
             $parameters[] = $parameter;
 
-            $type = $property->getType();
             $isRequired = (null !== $type && !$type->allowsNull())
                 || $parameter->required === true;
             if ($isRequired) {
@@ -110,11 +110,10 @@ class ViewParser implements ComponentParserInterface
         return $model;
     }
 
-    private function buildProperty(ReflectionProperty $property, Component $model): Property
+    private function buildProperty(ReflectionProperty $property, Component $model, ?\ReflectionType $reflectionType): Property
     {
         $propertyName   = $property->getName();
-        $reflectionType = $property->getType();
-        $phpTypeName    = $reflectionType instanceof ReflectionNamedType ? $reflectionType->getName() : null;
+        $phpTypeName    = $reflectionType instanceof ReflectionNamedType && !$reflectionType->isBuiltin() ? $reflectionType->getName() : null;
 
         // IterableView property — always renders as array; items resolved from #[Type]
         if (null !== $phpTypeName && $this->isIterableViewType($phpTypeName)) {
