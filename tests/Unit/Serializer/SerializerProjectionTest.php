@@ -38,4 +38,36 @@ final class SerializerProjectionTest extends TestCase
         self::assertCount(1, $paths['/explicit']['get']['parameters']);
         self::assertSame(['type' => 'number'], $paths['/explicit']['get']['parameters'][0]['schema']);
     }
+
+    public function testExplicitMetadataVariesByEntityAndCannotBypassValidationOfDefault(): void
+    {
+        $operations = [];
+        foreach ([['A', 'Meta'], ['A', 'Other'], ['B', 'Meta'], ['A', 'Meta'], ['A', 'PaginationMetadata']] as $i => [$entity, $metadata]) {
+            $op = new Operation();
+            $op->method = 'GET';
+            $op->path = '/list'.$i;
+            $op->responseShape = ResponseShape::PAGINATED_LIST;
+            $component = new Component();
+            $component->id = $entity;
+            $op->responses = [200 => $component];
+            $op->metadataSchema = (object) ['id' => $metadata];
+            $operations[] = $op;
+        }
+        $serializer = new OpenApiSerializer();
+        [$paths] = $serializer->serializePaths($operations, null);
+        $paths['/list0']['get']['responses'][200]['content']['application/json']['schema']['properties']['metadata']['$ref'] = 'mutated';
+        foreach ([1 => ['A', 'Other'], 2 => ['B', 'Meta'], 3 => ['A', 'Meta'], 4 => ['A', 'PaginationMetadata']] as $i => [$entity, $metadata]) {
+            $properties = $paths['/list'.$i]['get']['responses'][200]['content']['application/json']['schema']['properties'];
+            self::assertSame('#/components/schemas/'.$entity, $properties['data']['items']['$ref']);
+            self::assertSame('#/components/schemas/'.$metadata, $properties['metadata']['$ref']);
+        }
+
+        $default = clone $operations[4];
+        $default->id = 'implicit';
+        $default->path = '/default';
+        $default->metadataSchema = null;
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Operation "implicit"');
+        $serializer->serializePaths([...$operations, $default], null);
+    }
 }

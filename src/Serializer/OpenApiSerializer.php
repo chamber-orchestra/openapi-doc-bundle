@@ -376,15 +376,24 @@ class OpenApiSerializer
     ): array {
         $shape ??= ResponseShape::ITEM;
         $entityId = (string) $entity->id;
-        // Custom metadata belongs to a specific operation. Default envelopes only
-        // depend on the shape and schema id within a single document.
-        if (null === $metadataSchema && isset($responseSchemas[$shape->value][$entityId])) {
+        if (ResponseShape::PAGINATED_LIST === $shape && null !== $metadataSchema) {
+            // Even an explicit "PaginationMetadata" must not bypass validation of the implicit default.
+            $metadataId = (string) ($metadataSchema->id ?? self::PAGINATION_METADATA_SCHEMA);
+            return $responseSchemas['custom'][$entityId][$metadataId] ??= $this->buildPaginatedSchema(
+                ['$ref' => '#/components/schemas/'.$entityId],
+                $operationId,
+                $protoSchemaNames,
+                $metadataId,
+            );
+        }
+
+        if (isset($responseSchemas[$shape->value][$entityId])) {
             return $responseSchemas[$shape->value][$entityId];
         }
 
         $entityRef = ['$ref' => '#/components/schemas/'.$entityId];
 
-        $schema = match ($shape) {
+        return $responseSchemas[$shape->value][$entityId] = match ($shape) {
             ResponseShape::ITEM => [
                 'type' => 'object',
                 'properties' => ['data' => $entityRef],
@@ -401,15 +410,9 @@ class OpenApiSerializer
                 $entityRef,
                 $operationId,
                 $protoSchemaNames,
-                $metadataSchema,
+                null,
             ),
         };
-
-        if (null === $metadataSchema) {
-            $responseSchemas[$shape->value][$entityId] = $schema;
-        }
-
-        return $schema;
     }
 
     /**
@@ -422,15 +425,13 @@ class OpenApiSerializer
         array $entityRef,
         ?string $operationId,
         array $protoSchemaNames,
-        ?object $metadataSchema = null,
+        ?string $metadataId,
     ): array {
         // An operation may name its own metadata schema; only the shared default has to be
         // proven present in proto.yaml. A described view class is registered as a component
         // by the parser, and a caller-supplied proto name is their statement that it exists —
         // checking it here would reject the very case this argument was added for.
-        $metadataId = $metadataSchema->id ?? self::PAGINATION_METADATA_SCHEMA;
-
-        if (null === $metadataSchema && !\in_array(self::PAGINATION_METADATA_SCHEMA, $protoSchemaNames, true)) {
+        if (null === $metadataId && !\in_array(self::PAGINATION_METADATA_SCHEMA, $protoSchemaNames, true)) {
             throw new \LogicException(\sprintf('Operation "%s" declares ResponseShape::PAGINATED_LIST but proto.yaml does not define a `components.schemas.%s` schema. Add it to proto.yaml, name a schema of your own with `metadataSchema:`, or change the response shape.', $operationId ?? '(unknown)', self::PAGINATION_METADATA_SCHEMA));
         }
 
@@ -438,7 +439,7 @@ class OpenApiSerializer
             'type' => 'object',
             'properties' => [
                 'data' => ['type' => 'array', 'items' => $entityRef],
-                'metadata' => ['$ref' => '#/components/schemas/'.$metadataId],
+                'metadata' => ['$ref' => '#/components/schemas/'.($metadataId ?? self::PAGINATION_METADATA_SCHEMA)],
             ],
             'required' => ['data', 'metadata'],
         ];
