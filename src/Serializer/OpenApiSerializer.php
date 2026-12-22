@@ -55,6 +55,7 @@ class OpenApiSerializer
         $queryExpansions = [];
         $responseSchemas = [];
         $requestMedia = [];
+        $defaultSecurity = null;
         $autoRefs = [];
         foreach ($autoResponses as $status => $name) {
             $autoRefs[$status] = ['$ref' => '#/components/responses/'.$name];
@@ -175,26 +176,26 @@ class OpenApiSerializer
                 $pathData['parameters'][] = $param;
             }
 
-            $isProtected = false;
-            if (!empty($security = $operation->security)) {
-                $resolved = $security;
+            $resolved = $operation->security;
+            $isProtected = [] !== $resolved;
+            if (!$isProtected) {
+                // Explicitly opt out of any global requirement for public actions.
+                $pathData['security'] = [];
+            } elseif (null !== $firstSecurityScheme && [SecurityParser::SECURITY_PLACEHOLDER => []] === $resolved) {
+                // The unscoped #[IsGranted] requirement is shared only within this document.
+                $pathData['security'] = $defaultSecurity ??= [[$firstSecurityScheme => []]];
+            } else {
                 if (isset($resolved[SecurityParser::SECURITY_PLACEHOLDER])) {
                     if (null === $firstSecurityScheme) {
                         throw new \LogicException(\sprintf('Operation "%s" is protected (#[IsGranted]) but proto.yaml declares no components.securitySchemes; refusing to publish it as public.', $operation->id ?? '(unknown)'));
                     }
-                    $resolved[$firstSecurityScheme] = $resolved[SecurityParser::SECURITY_PLACEHOLDER];
-                    unset($resolved[SecurityParser::SECURITY_PLACEHOLDER]);
+                    // A proto may itself declare a scheme named "default".
+                    if (SecurityParser::SECURITY_PLACEHOLDER !== $firstSecurityScheme) {
+                        $resolved[$firstSecurityScheme] = $resolved[SecurityParser::SECURITY_PLACEHOLDER];
+                        unset($resolved[SecurityParser::SECURITY_PLACEHOLDER]);
+                    }
                 }
-                if (!empty($resolved)) {
-                    $pathData['security'] = [$resolved];
-                    $isProtected = true;
-                }
-            }
-
-            // Public actions (no #[IsGranted]) get an explicit empty security requirement, so
-            // OpenAPI clients know auth is not required instead of inheriting a global default.
-            if (!$isProtected) {
-                $pathData['security'] = [];
+                $pathData['security'] = [$resolved];
             }
 
             // Auto-inject conventional 4xx response refs when proto.yaml defines them and the
