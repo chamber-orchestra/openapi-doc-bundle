@@ -473,7 +473,8 @@ class OpenApiSerializer
                         $componentData[$name] = $value;
                     }
                 }
-            } else {
+            } elseif ([] !== $component->extensions) {
+                // Even a union with an empty array separates a shared DTO schema.
                 $componentData += $component->extensions;
             }
 
