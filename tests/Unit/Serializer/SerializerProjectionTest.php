@@ -70,4 +70,27 @@ final class SerializerProjectionTest extends TestCase
         $this->expectExceptionMessage('Operation "implicit"');
         $serializer->serializePaths([...$operations, $default], null);
     }
+
+    public function testOnlyQueryCursorSuppressesPaginationParameter(): void
+    {
+        $op = new Operation();
+        $op->method = 'GET';
+        $op->path = '/list/{cursor}';
+        $op->responseShape = ResponseShape::PAGINATED_LIST;
+        $op->parameters = [
+            ['in' => 'path', 'name' => 'cursor', 'required' => true],
+            ['in' => 'header', 'name' => 'cursor'],
+        ];
+        $serializer = new OpenApiSerializer();
+        [$paths] = $serializer->serializePaths([$op], null);
+        self::assertSame(['path', 'header', 'query'], \array_column($paths[$op->path]['get']['parameters'], 'in'));
+
+        $op->parameters[] = ['in' => 'query', 'name' => 'cursor', 'required' => true];
+        [$paths] = $serializer->serializePaths([$op], null);
+        self::assertSame($op->parameters, $paths[$op->path]['get']['parameters']);
+
+        unset($op->parameters[0], $op->parameters[1]);
+        [$paths] = $serializer->serializePaths([$op], null);
+        self::assertSame($op->parameters, $paths[$op->path]['get']['parameters']);
+    }
 }

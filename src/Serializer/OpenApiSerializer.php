@@ -143,17 +143,16 @@ class OpenApiSerializer
             // `limit` is NOT auto-injected: some actions hardcode the page size and ignore a
             // client-supplied limit; if the form already declares limit it will appear via the
             // query-params expansion above; otherwise documenting it would mislead clients.
-            if (ResponseShape::PAGINATED_LIST === $operation->responseShape) {
-                $existing = \array_column($pathData['parameters'] ?? [], 'name');
-                if (!isset($operation->queryParameters['cursor']) && !\in_array('cursor', $existing, true)) {
-                    $pathData['parameters'][] = [
-                        'name' => 'cursor',
-                        'in' => 'query',
-                        'required' => false,
-                        'description' => 'Pagination cursor from the previous response metadata.next. Omit to fetch the first page.',
-                        'schema' => ['type' => 'string'],
-                    ];
-                }
+            if (ResponseShape::PAGINATED_LIST === $operation->responseShape
+                && !isset($operation->queryParameters['cursor'])
+                && (!isset($pathData['parameters']) || !$this->hasQueryCursor($pathData['parameters']))) {
+                $pathData['parameters'][] = [
+                    'name' => 'cursor',
+                    'in' => 'query',
+                    'required' => false,
+                    'description' => 'Pagination cursor from the previous response metadata.next. Omit to fetch the first page.',
+                    'schema' => ['type' => 'string'],
+                ];
             }
 
             // Merge explicitly declared query parameters (params read directly from Request,
@@ -224,6 +223,26 @@ class OpenApiSerializer
         }
 
         return [$paths, $excludedIds];
+    }
+
+    private function hasQueryCursor(array $parameters): bool
+    {
+        $index = \array_search('cursor', \array_column($parameters, 'name'), true);
+        if (false === $index) {
+            return false;
+        }
+        if ('cursor' === ($parameters[$index]['name'] ?? null) && 'query' === ($parameters[$index]['in'] ?? null)) {
+            return true;
+        }
+
+        // Reference-only entries, sparse keys or another location can mask the actual query cursor.
+        foreach ($parameters as $parameter) {
+            if ('cursor' === ($parameter['name'] ?? null) && 'query' === ($parameter['in'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function appendMappedQueries(array &$pathData, Operation $operation, array &$queryExpansions, array &$keyedQueries): void
