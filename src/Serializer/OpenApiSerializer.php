@@ -316,14 +316,17 @@ class OpenApiSerializer
             }
 
             // An ordinary properties map already has unique keys. Share its
-            // complete parameter list until a particular operation appends to it.
-            if ([] === $existing && !isset($pathData['parameters']) && 1 === \count($operation->mappedQueries)
+            // first parameter list and index names only if another mapping follows.
+            if ([] === $existing && \array_is_list($pathData['parameters'] ?? [])
                 && \is_array($component->schema) && \is_array($component->schema['properties'] ?? null)) {
                 if ([] !== $params) {
-                    $pathData['parameters'] = $params;
+                    $pathData['parameters'] = isset($pathData['parameters']) ? \array_merge($pathData['parameters'], $params) : $params;
+                    if (1 === \count($operation->mappedQueries)) {
+                        return;
+                    }
+                    $existing = \array_fill_keys(\array_keys($component->schema['properties']), true);
                 }
-
-                return;
+                continue;
             }
 
             foreach ($params as $parameter) {

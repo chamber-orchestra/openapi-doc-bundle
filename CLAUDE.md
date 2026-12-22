@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `chamber-orchestra/openapi-doc-bundle` is a Symfony bundle that auto-generates OpenAPI 3.0.1 documentation by scanning PHP source files for action classes annotated with `#[Operation]` and `#[Route]` attributes. It is designed for the **Action-Domain-Responder (ADR)** pattern where each API endpoint is an invokable class.
 
+Query parameter merging preserves explicit overrides, then takes the first mapped DTO field for each name. Keep path and query names separate. Check optional form enums and references with `NotBlank(allowNull: true)` and `NotNull` in the parser tests.
+
 ## Commands
 
 ### Generate documentation

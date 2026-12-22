@@ -709,12 +709,16 @@ schemas within one document. Keep input and output groups distinct whenever
 the exposed fields differ. The generator also stops scanning references once
 it has found all candidate components that must be retained.
 
-Operations with a single unkeyed query DTO and no existing parameters can
-reuse the entire parameter list. With 100 operations sharing a 20-field DTO,
-a local PHP 8.6 CLI benchmark used 69% less CPU time and 40% less additional
-peak memory for path serialization. This compares nine paired runs against
-`6108eae`. The JSON matched byte for byte. Routes with explicit overrides
-or multiple query DTOs still merge individual fields.
+The first unkeyed query DTO can share its parameter list across operations.
+If a route also has path parameters, the serializer appends the query fields
+in one step. When several DTOs supply the same field, the first mapping wins.
+Explicit query parameters keep precedence.
+
+For 100 operations sharing one 20-field DTO, path serialization used 68% less
+CPU time and 40% less additional peak PHP memory in a local PHP 8.6 CLI run
+with OPcache. Two overlapping DTOs reduced CPU time by 24%. Each comparison
+used the median of nine paired runs against `6108eae` with byte-identical JSON.
+Explicit query overrides showed no consistent speedup.
 
 Local PHP 8.6.0 measurements on macOS ARM64 compared the serializer before
 and after commit `ea685f8`. Each group contained 48 cases with identical

@@ -58,6 +58,47 @@ final class SharedQueryTest extends TestCase
         self::assertSame('id', $parameters[1]['name']);
     }
 
+    public function testMappedQueryKeepsExistingPathParametersAndTheirKeys(): void
+    {
+        $dto = new Component();
+        $dto->id = 'Filter';
+        $dto->schema = ['type' => 'object', 'properties' => ['id' => ['type' => 'integer']]];
+        $op = new Operation();
+        $op->path = '/item/{id}';
+        $op->method = 'GET';
+        $op->mappedQueries[] = ['component' => $dto, 'key' => null, 'required' => true];
+        foreach ([0, 4] as $index) {
+            $op->parameters = [$index => ['name' => 'id', 'in' => 'path', 'required' => true]];
+            [$paths] = (new OpenApiSerializer())->serializePaths([$op], null);
+            $params = $paths[$op->path]['get']['parameters'];
+            self::assertSame([$index, $index + 1], \array_keys($params));
+            self::assertSame(['path', 'query'], \array_column($params, 'in'));
+        }
+    }
+
+    public function testOverlappingMappedQueriesRespectTheFirstFieldAndLaterUniqueKeys(): void
+    {
+        $left = new Component();
+        $left->id = 'Left';
+        $left->schema = ['type' => 'object', 'properties' => ['a' => ['type' => 'string'], 'b' => ['type' => 'boolean']]];
+        $right = new Component();
+        $right->id = 'Right';
+        $right->schema = ['type' => 'object', 'properties' => ['b' => ['type' => 'integer'], 'c' => ['type' => 'number']], 'required' => ['b', 'c']];
+        $op = new Operation();
+        $op->path = '/mixed';
+        $op->method = 'GET';
+        $op->mappedQueries = [
+            ['component' => $left, 'key' => null, 'required' => false],
+            ['component' => $right, 'key' => null, 'required' => true],
+            ['component' => $right, 'key' => 'a', 'required' => true],
+        ];
+        [$paths] = (new OpenApiSerializer())->serializePaths([$op], null);
+        $params = $paths['/mixed']['get']['parameters'];
+        self::assertSame(['a', 'b', 'c'], \array_column($params, 'name'));
+        self::assertSame([false, false, true], \array_column($params, 'required'));
+        self::assertSame('boolean', $params[1]['schema']['type']);
+    }
+
     public function testMappedParametersAreIsolatedAndEmptyQueriesStayAbsent(): void
     {
         $dto = new Component();

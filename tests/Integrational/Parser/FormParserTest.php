@@ -246,13 +246,15 @@ class FormParserTest extends AbstractIntegrationTestCase
         $op->request = $this->describer->describe(OptionalQueryFormType::class);
         [$paths] = $this->serializer->serializePaths([$op], null);
         $params = $paths['/search']['get']['parameters'];
-        self::assertSame([false, false, false], \array_column($params, 'required'));
+        self::assertSame([false, false, false, false, false], \array_column($params, 'required'));
         self::assertSame(['open', 'closed', null], $params[0]['schema']['enum']);
         self::assertSame(['anyOf' => [
             ['$ref' => '#/components/schemas/SimpleFormType'],
             ['type' => 'string', 'nullable' => true, 'enum' => [null]],
         ]], $params[1]['schema']);
         self::assertSame(['$ref' => '#/components/schemas/SimpleFormType'], $params[2]['schema']);
+        self::assertSame(['draft', null], $params[3]['schema']['enum']);
+        self::assertSame(['draft'], $params[4]['schema']['enum']);
     }
 
     // -------------------------------------------------------------------------

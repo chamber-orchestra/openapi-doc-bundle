@@ -51,7 +51,9 @@ class FormParser implements ComponentParserInterface
 
             if (!$isRequired) {
                 $constraints = $config->getOption('constraints') ?? [];
-                if (!\array_any($constraints, static fn ($constraint): bool => $constraint instanceof NotNull || $constraint instanceof NotBlank)) {
+                $rejectsNull = \array_any($constraints, static fn ($constraint): bool => $constraint instanceof NotNull
+                    || ($constraint instanceof NotBlank && !$constraint->allowNull));
+                if (!$rejectsNull) {
                     $property->nullable = true;
                 }
             }
