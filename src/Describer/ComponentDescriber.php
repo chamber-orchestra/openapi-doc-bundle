@@ -22,6 +22,10 @@ class ComponentDescriber extends AbstractDescriber implements ContextualDescribe
 
     public function describeFor(string $class, Direction $direction, ?array $groups = null): Model
     {
+        if (self::class === static::class && isset($this->described[$class])) {
+            return $this->described[$class];
+        }
+
         $reflection = new \ReflectionClass($class);
         if ($this->dtoSchemaDescriber?->supports($reflection)) {
             return $this->dtoSchemaDescriber->describe($reflection, $direction, $groups);
@@ -41,6 +45,12 @@ class ComponentDescriber extends AbstractDescriber implements ContextualDescribe
 
     public function describe(string $class): Model
     {
+        // Only completed legacy components enter this map. Contextual DTOs
+        // still go through their schema provider for every direction and group.
+        if (isset($this->described[$class])) {
+            return $this->described[$class];
+        }
+
         // Canonical spelling first: "\Foo", "foo" and class_alias names all resolve to one class,
         // so the cycle guard, memoization and name owners must key on getName(), not the input.
         $reflection = new \ReflectionClass($class);
