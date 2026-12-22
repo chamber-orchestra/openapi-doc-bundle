@@ -56,6 +56,7 @@ class OpenApiSerializer
         $responseSchemas = [];
         $requestMedia = [];
         $defaultSecurity = null;
+        $explicitRefs = [];
         $autoRefs = [];
         foreach ($autoResponses as $status => $name) {
             $autoRefs[$status] = ['$ref' => '#/components/responses/'.$name];
@@ -95,6 +96,9 @@ class OpenApiSerializer
                         $responseSchemas,
                         $operation->metadataSchema,
                     );
+                } elseif (\is_string($response) && !isset($responses[$status])) {
+                    // Explicit references depend on the response name, not the HTTP status.
+                    $responses[$status] = $explicitRefs[$response] ??= ['$ref' => '#/components/responses/'.$response];
                 } else {
                     $responses[(string) $status]['$ref'] = '#/components/responses/'.$response;
                 }

@@ -12,6 +12,25 @@ use PHPUnit\Framework\TestCase;
 
 final class SharedResponseTest extends TestCase
 {
+    public function testExplicitResponsesKeepTheirOwnNamesAndDoNotShareLaterMutations(): void
+    {
+        $first = new Operation();
+        $first->id = 'first';
+        $first->method = 'GET';
+        $first->path = '/first';
+        $first->responses = [400 => 'A', 409 => 'A', 'default' => 'Unexpected'];
+        $first->rateLimited = $first->exposeRateLimitHeaders = true;
+        $second = clone $first;
+        $second->path = '/second';
+        $second->responses[400] = 'B';
+        [$paths] = (new OpenApiSerializer())->serializePaths([$first, $second], null);
+        $paths['/first']['get']['responses'][400]['$ref'] = 'changed';
+        self::assertSame(['$ref' => '#/components/responses/A'], $paths['/first']['get']['responses'][409]);
+        self::assertSame(['$ref' => '#/components/responses/B'], $paths['/second']['get']['responses'][400]);
+        self::assertSame(['$ref' => '#/components/responses/A'], $paths['/second']['get']['responses'][409]);
+        self::assertSame(['$ref' => '#/components/responses/Unexpected'], $paths['/second']['get']['responses']['default']);
+    }
+
     public function testSharedResponseKeepsEachEnvelopeAndValidatesDefaultMetadataOnEveryBuild(): void
     {
         $book = new Component();
