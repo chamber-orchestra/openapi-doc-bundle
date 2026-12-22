@@ -93,4 +93,29 @@ final class SerializerProjectionTest extends TestCase
         [$paths] = $serializer->serializePaths([$op], null);
         self::assertSame($op->parameters, $paths[$op->path]['get']['parameters']);
     }
+
+    public function testFormattedStringsRespectNullableAndFieldSpecificConstraints(): void
+    {
+        $serializer = new OpenApiSerializer();
+        $field = Property::factory('value', 'string');
+        foreach (['date', 'date-time', 'email', 'uuid', 'binary', 'custom'] as $format) {
+            $field->format = $format;
+            $field->nullable = false;
+            $field->attributes = ['format' => 'ignored', 'example' => 'example'];
+            self::assertSame(['type' => 'string', 'format' => $format, 'example' => 'example'], $serializer->propertyToArray($field));
+            $field->attributes = [];
+            self::assertSame(['type' => 'string', 'format' => $format], $serializer->propertyToArray($field));
+            $field->nullable = true;
+            self::assertSame(['type' => 'string', 'nullable' => true, 'format' => $format], $serializer->propertyToArray($field));
+        }
+
+        $field->nullable = false;
+        $field->format = 'uuid';
+        $field->ref = new Component();
+        $field->ref->id = 'Id';
+        self::assertSame(['$ref' => '#/components/schemas/Id', 'format' => 'uuid'], $serializer->propertyToArray($field));
+        $field->ref = null;
+        $field->oneOf = [Property::factory('x', 'string')];
+        self::assertSame(['oneOf' => [['type' => 'string']], 'format' => 'uuid'], $serializer->propertyToArray($field));
+    }
 }

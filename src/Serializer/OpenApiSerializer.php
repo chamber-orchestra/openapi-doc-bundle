@@ -398,6 +398,7 @@ class OpenApiSerializer
         if (ResponseShape::PAGINATED_LIST === $shape && null !== $metadataSchema) {
             // Even an explicit "PaginationMetadata" must not bypass validation of the implicit default.
             $metadataId = (string) ($metadataSchema->id ?? self::PAGINATION_METADATA_SCHEMA);
+
             return $responseSchemas['custom'][$entityId][$metadataId] ??= $this->buildPaginatedSchema(
                 ['$ref' => '#/components/schemas/'.$entityId],
                 $operationId,
@@ -554,6 +555,14 @@ class OpenApiSerializer
         'boolean' => ['type' => 'boolean'],
     ];
 
+    private const array FORMATTED_STRINGS = [
+        'date' => ['type' => 'string', 'format' => 'date'],
+        'date-time' => ['type' => 'string', 'format' => 'date-time'],
+        'email' => ['type' => 'string', 'format' => 'email'],
+        'uuid' => ['type' => 'string', 'format' => 'uuid'],
+        'binary' => ['type' => 'string', 'format' => 'binary'],
+    ];
+
     private const array NULLABLE_SCALAR_SCHEMAS = [
         'string' => ['type' => 'string', 'nullable' => true],
         'integer' => ['type' => 'integer', 'nullable' => true],
@@ -580,6 +589,8 @@ class OpenApiSerializer
             if ($property->nullable) {
                 $data[$key][] = $nullAlternative;
             }
+        } elseif ('string' === $property->type && !$property->nullable && null !== $property->format && isset(self::FORMATTED_STRINGS[$property->format])) {
+            $data = self::FORMATTED_STRINGS[$property->format];
         } else {
             $type = $property->type;
             $data = $property->nullable
@@ -588,7 +599,7 @@ class OpenApiSerializer
         }
 
         if (null !== $property->format) {
-            $data['format'] = $property->format;
+            $data['format'] ??= $property->format;
         }
 
         if (!empty($property->items)) {
