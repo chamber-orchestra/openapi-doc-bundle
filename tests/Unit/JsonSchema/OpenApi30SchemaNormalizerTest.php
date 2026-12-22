@@ -9,6 +9,26 @@ use PHPUnit\Framework\TestCase;
 
 final class OpenApi30SchemaNormalizerTest extends TestCase
 {
+    public function testSparseChangesAreAppliedAcrossNestedSchemaKeywords(): void
+    {
+        $scalar = ['type' => 'integer', 'nullable' => true, 'enum' => [1]];
+        $neutral = new \ArrayObject();
+        $input = [
+            '$defs' => ['static' => ['type' => 'string'], 'free' => $neutral],
+            'properties' => [
+                'rows' => ['items' => ['oneOf' => [$scalar, ['type' => 'boolean']]]],
+                'extras' => ['additionalProperties' => ['not' => $scalar]],
+            ],
+        ];
+        $expected = $input;
+        $expected['properties']['rows']['items']['oneOf'][0]['enum'][] = null;
+        $expected['properties']['extras']['additionalProperties']['not']['enum'][] = null;
+        $normalizer = new OpenApi30SchemaNormalizer();
+        self::assertSame($expected, $normalizer->normalize($input));
+        self::assertSame([1], $input['properties']['rows']['items']['oneOf'][0]['enum']);
+        self::assertSame($expected, $normalizer->normalize($expected));
+    }
+
     public function testReferenceAnnotationsAreRetainedWithoutDroppingOtherConstraints(): void
     {
         $schema = (new OpenApi30SchemaNormalizer())->normalize([

@@ -9,23 +9,26 @@ final class OpenApi30SchemaNormalizer
 {
     public function normalize(array|\ArrayObject $schema): array|\ArrayObject
     {
-        if ($schema instanceof \ArrayObject) {
+        if ($schema instanceof \ArrayObject || (1 === \count($schema) && (isset($schema['type']) || isset($schema['$ref'])))) {
             return $schema;
         }
 
-        foreach (['properties', 'definitions', '$defs'] as $key) {
+        // Only write changed children: assigning the same value would copy the
+        // entire surrounding map, including untouched definitions and siblings.
+        foreach (['properties', 'definitions', '$defs', 'allOf', 'anyOf', 'oneOf'] as $key) {
             foreach ($schema[$key] ?? [] as $name => $child) {
-                $schema[$key][$name] = $this->normalize($child);
-            }
-        }
-        foreach (['allOf', 'anyOf', 'oneOf'] as $key) {
-            foreach ($schema[$key] ?? [] as $index => $child) {
-                $schema[$key][$index] = $this->normalize($child);
+                $normalized = $this->normalize($child);
+                if ($normalized !== $child) {
+                    $schema[$key][$name] = $normalized;
+                }
             }
         }
         foreach (['items', 'additionalProperties', 'not'] as $key) {
             if (isset($schema[$key]) && (\is_array($schema[$key]) || $schema[$key] instanceof \ArrayObject)) {
-                $schema[$key] = $this->normalize($schema[$key]);
+                $normalized = $this->normalize($schema[$key]);
+                if ($normalized !== $schema[$key]) {
+                    $schema[$key] = $normalized;
+                }
             }
         }
 
