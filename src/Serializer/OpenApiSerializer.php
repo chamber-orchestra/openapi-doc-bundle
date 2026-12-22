@@ -51,6 +51,8 @@ class OpenApiSerializer
     ): array {
         $paths = [];
         $excludedIds = [];
+        // Keep expansions local to this build: callers can mutate components between builds.
+        $queryExpansions = [];
 
         foreach ($operations as $operation) {
             if ('' === $operation->path || '' === $operation->method) {
@@ -92,7 +94,7 @@ class OpenApiSerializer
 
             if (null !== $operation->request) {
                 if (null === $operation->mappedBodyRequired && \in_array(\strtoupper($operation->method), ['GET', 'DELETE', 'HEAD'], true)) {
-                    [$queryParams, $excludedId] = $this->requestToQueryParams($operation->request);
+                    [$queryParams, $excludedId] = $queryExpansions[\spl_object_id($operation->request)] ??= $this->requestToQueryParams($operation->request);
                     if (null === $operation->request->schema) {
                         $excludedIds[] = $excludedId;
                     }
@@ -113,7 +115,7 @@ class OpenApiSerializer
             }
 
             if ([] !== $operation->mappedQueries) {
-                $this->appendMappedQueries($pathData, $operation);
+                $this->appendMappedQueries($pathData, $operation, $queryExpansions);
             }
 
             // For cursor-paginated endpoints, auto-inject `cursor` if not already present.
@@ -205,7 +207,7 @@ class OpenApiSerializer
         return [$paths, $excludedIds];
     }
 
-    private function appendMappedQueries(array &$pathData, Operation $operation): void
+    private function appendMappedQueries(array &$pathData, Operation $operation, array &$queryExpansions): void
     {
         $existing = $operation->queryParameters;
         foreach ($pathData['parameters'] ?? [] as $parameter) {
@@ -222,13 +224,15 @@ class OpenApiSerializer
                     'schema' => ['$ref' => '#/components/schemas/'.$component->id],
                 ]];
             } else {
-                [$params] = $this->requestToQueryParams($component);
+                [$params] = $queryExpansions[\spl_object_id($component)] ??= $this->requestToQueryParams($component);
             }
 
             foreach ($params as $parameter) {
                 if (!isset($existing[$parameter['name']])) {
                     $existing[$parameter['name']] = true;
-                    $parameter['required'] = $required && $parameter['required'];
+                    if (!$required && $parameter['required']) {
+                        $parameter['required'] = false;
+                    }
                     $pathData['parameters'][] = $parameter;
                 }
             }
