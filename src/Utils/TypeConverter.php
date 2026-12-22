@@ -11,6 +11,9 @@ use Symfony\Component\Uid\AbstractUid;
 
 class TypeConverter
 {
+    /** @var array<class-string, array{type: string, enum: list<string|int>}> */
+    private array $enumSchemas = [];
+
     /**
      * Maps primitive PHP types to OpenAPI type strings.
      * Returns null for class names — use toOpenApiProperty() for those.
@@ -50,12 +53,18 @@ class TypeConverter
      */
     public function toOpenApiProperty(string $phpClass): ?array
     {
+        if (isset($this->enumSchemas[$phpClass])) {
+            return $this->enumSchemas[$phpClass];
+        }
+
         if (enum_exists($phpClass) && is_a($phpClass, \BackedEnum::class, true)) {
-            $backingType = (new ReflectionEnum($phpClass))->getBackingType()->getName();
+            $enum = new ReflectionEnum($phpClass);
+            $backingType = $enum->getBackingType()->getName();
             /** @var list<\BackedEnum> $cases */
             $cases = $phpClass::cases();
 
-            return [
+            // Cache only canonical names, so aliases and varying case never grow the index.
+            return $this->enumSchemas[$enum->getName()] = [
                 'type' => $backingType === 'int' ? 'integer' : 'string',
                 'enum' => array_map(static fn(\BackedEnum $c) => $c->value, $cases),
             ];
