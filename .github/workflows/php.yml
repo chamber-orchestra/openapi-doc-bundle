@@ -43,5 +43,8 @@ jobs:
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
 
+      - name: Audit installed dependencies
+        run: composer audit --no-interaction
+
       - name: Run test suite
         run: composer test
