@@ -252,6 +252,12 @@ class OpenApiSerializer
         }
     }
 
+    private const array RATE_LIMIT_HEADERS = [
+        'X-RateLimit-Limit' => ['schema' => ['type' => 'integer']],
+        'X-RateLimit-Remaining' => ['schema' => ['type' => 'integer']],
+        'X-RateLimit-Reset' => ['schema' => ['type' => 'integer']],
+    ];
+
     private function addRateLimitResponses(array &$responses, bool $exposeHeaders): void
     {
         $responses[429] ??= [
@@ -271,9 +277,9 @@ class OpenApiSerializer
             if (isset($response['$ref'])) {
                 continue;
             }
-            foreach (['Limit', 'Remaining', 'Reset'] as $suffix) {
-                $responses[$status]['headers']['X-RateLimit-'.$suffix] ??= ['schema' => ['type' => 'integer']];
-            }
+            $responses[$status]['headers'] = isset($response['headers'])
+                ? $response['headers'] + self::RATE_LIMIT_HEADERS
+                : self::RATE_LIMIT_HEADERS;
         }
     }
 
