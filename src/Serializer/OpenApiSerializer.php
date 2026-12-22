@@ -537,9 +537,10 @@ class OpenApiSerializer
                 $data[$key][] = $nullAlternative;
             }
         } else {
+            $type = $property->type;
             $data = $property->nullable
-                ? (self::NULLABLE_SCALAR_SCHEMAS[$property->type] ?? ['type' => $property->type, 'nullable' => true])
-                : (self::SCALAR_SCHEMAS[$property->type] ?? ['type' => $property->type]);
+                ? (self::NULLABLE_SCALAR_SCHEMAS[$type ?? ''] ?? ['type' => $type, 'nullable' => true])
+                : (self::SCALAR_SCHEMAS[$type ?? ''] ?? ['type' => $type]);
         }
 
         if (null !== $property->format) {

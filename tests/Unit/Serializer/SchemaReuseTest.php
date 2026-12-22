@@ -21,7 +21,7 @@ final class SchemaReuseTest extends TestCase
 
     public function testScalarTemplatesDoNotLeakPerFieldDetailsOrCallerMutations(): void
     {
-        foreach (['integer', 'boolean', 'string', 'number', 'custom'] as $type) {
+        foreach (['integer', 'boolean', 'string', 'number', 'custom', null] as $type) {
             $property = Property::factory('field', $type);
             $property->attributes = ['type' => 'unexpected', 'description' => 'specific'];
             $field = $this->serializer->propertyToArray($property);
