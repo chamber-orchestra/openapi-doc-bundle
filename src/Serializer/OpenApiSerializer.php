@@ -225,12 +225,25 @@ class OpenApiSerializer
             $paths[$operation->path][\strtolower($operation->method)] = $pathData;
         }
 
-        if ([] !== $excludedIds) {
-            $referenced = $this->referencedComponentIds($paths, $excludedIds);
-            $excludedIds = \array_values(\array_filter($excludedIds, static fn (string $id): bool => !isset($referenced[$id])));
+        return [$paths, $this->filterSchemaExclusions($paths, $excludedIds)];
+    }
+
+    /**
+     * @internal
+     *
+     * @param string[] $excludedIds
+     *
+     * @return string[]
+     */
+    public function filterSchemaExclusions(array $data, array $excludedIds): array
+    {
+        if ([] === $excludedIds) {
+            return [];
         }
 
-        return [$paths, $excludedIds];
+        $referenced = $this->referencedComponentIds($data, $excludedIds);
+
+        return \array_values(\array_filter($excludedIds, static fn (string $id): bool => !isset($referenced[$id])));
     }
 
     private function appendExplicitParameters(array &$pathData, array $parameters, string $location, array &$defaults): void

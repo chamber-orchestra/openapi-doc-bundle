@@ -60,6 +60,14 @@ class DocumentBuilder
             $protoSchemaNames,
         );
 
+        // A query schema can still be referenced by components merged from proto.yaml.
+        if ([] !== $excludedIds && ([] !== $protoSchemaNames || [] !== $protoResponses)) {
+            $excludedIds = $this->serializer->filterSchemaExclusions(
+                [$protoData['components']['schemas'] ?? [], $protoResponses],
+                $excludedIds,
+            );
+        }
+
         $components = $this->serializer->serializeComponents(
             $this->componentRegistry->getAll(),
             $excludedIds,
