@@ -6,10 +6,6 @@ namespace ChamberOrchestra\OpenApiDocBundle\Locator;
 
 use ChamberOrchestra\OpenApiDocBundle\Attribute\Operation;
 use ChamberOrchestra\OpenApiDocBundle\Utils\ClassParser;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use ReflectionClass;
-use ReflectionException;
 use Symfony\Component\Routing\Attribute\Route;
 
 class Locator
@@ -25,30 +21,25 @@ class Locator
 
     private function getClasses(string $srcPath): iterable
     {
-        $rii = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($srcPath));
+        $rii = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($srcPath, \FilesystemIterator::SKIP_DOTS));
 
         $classes = [];
         foreach ($rii as $file) {
-            if ($file->isDir()) {
-                continue;
-            }
-
-            if ($file->getExtension() !== 'php') {
+            if ('php' !== $file->getExtension() || $file->isDir()) {
                 continue;
             }
 
             // Pre-filter: only load classes whose source mentions both attributes.
             // Checks both short-name (#[Operation) and FQCN (Attribute\Operation) forms.
-            $content = file_get_contents($file->getPathname());
-            $hasOperation = str_contains($content, '#[Operation') || str_contains($content, 'Attribute\Operation');
-            $hasRoute     = str_contains($content, '#[Route')     || str_contains($content, 'Attribute\Route');
-            if (!$hasOperation || !$hasRoute) {
+            $content = \file_get_contents($file->getPathname());
+            if ((!\str_contains($content, '#[Operation') && !\str_contains($content, 'Attribute\Operation'))
+                || (!\str_contains($content, '#[Route') && !\str_contains($content, 'Attribute\Route'))) {
                 continue;
             }
 
             if ($class = $this->classParser->extractClass($file->getPathname(), $content)) {
                 try {
-                    $reflectionClass = new ReflectionClass($class);
+                    $reflectionClass = new \ReflectionClass($class);
                 } catch (\Throwable $e) {
                     continue;
                 }
@@ -61,7 +52,7 @@ class Locator
         return $classes;
     }
 
-    private function containsAttribute(ReflectionClass $reflectionClass, string $attributeName): bool
+    private function containsAttribute(\ReflectionClass $reflectionClass, string $attributeName): bool
     {
         $attributes = $reflectionClass->getAttributes();
 
