@@ -32,6 +32,9 @@ final class DtoSchemaDescriber
     /** @var array<string, true> Completed definitions are immutable within a SchemaDocument. */
     private array $completedDefinitions = [];
 
+    /** @var array<string, Component> Fully materialized root schemas for this document only. */
+    private array $roots = [];
+
     public function __construct(
         private ComponentRegistry $registry,
         private ?SchemaGeneratorInterface $generator = null,
@@ -71,6 +74,17 @@ final class DtoSchemaDescriber
             direction: $direction,
             context: [self::CONTEXT_KEY => true],
         );
+        // Symfony reuses definitions, but generating a root still walks and encodes
+        // its entire reachable graph. Use normalized options so e.g. group order
+        // cannot multiply cache entries, and keep input and output shapes separate.
+        $key = \serialize([
+            $class->getName(), $direction, $config->groups, $config->validationGroups,
+            $config->attributes, $config->ignoredAttributes,
+        ]);
+        if (isset($this->roots[$key])) {
+            return $this->roots[$key];
+        }
+
         $schema = $this->generator->generate(Type::object($class->getName()), $config, $this->document);
         $root = $schema->getRoot();
         // Schema contains only the current root's reachable definitions. Reading the
@@ -113,6 +127,12 @@ final class DtoSchemaDescriber
             if ($name !== $inlineId && \is_array($definition) && [] !== $definition) {
                 $this->completedDefinitions[$name] = true;
             }
+        }
+
+        // An inline resolver may return a fresh result on each call. Reentrant
+        // builds also need another pass when a reachable node is still pending.
+        if (null === $inlineId && [] === \array_diff_key($definitions, $this->completedDefinitions)) {
+            $this->roots[$key] = $this->components[$id];
         }
 
         return $this->components[$id];

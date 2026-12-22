@@ -12,14 +12,62 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\JsonSchema\ClassSchemaResolver\ClassSchemaResolverInterface;
 use Symfony\Component\JsonSchema\Configuration;
 use Symfony\Component\JsonSchema\DefinitionParent;
+use Symfony\Component\JsonSchema\Dialect;
 use Symfony\Component\JsonSchema\Direction;
+use Symfony\Component\JsonSchema\Schema;
 use Symfony\Component\JsonSchema\SchemaDocument;
 use Symfony\Component\JsonSchema\SchemaGenerator;
+use Symfony\Component\JsonSchema\SchemaGeneratorInterface;
 use Symfony\Component\TypeInfo\Type\GenericType;
 use Symfony\Component\TypeInfo\Type\ObjectType;
 
 final class DtoSchemaDescriberTest extends TestCase
 {
+    public function testRepeatedRootsAreGeneratedOncePerEffectiveShape(): void
+    {
+        $generator = $this->createMock(SchemaGeneratorInterface::class);
+        $calls = 0;
+        $generator->expects(self::exactly(6))->method('generate')->willReturnCallback(
+            static function () use (&$calls): Schema {
+                $id = 'Shape'.++$calls;
+
+                return new Schema(['$ref' => '#/components/schemas/'.$id], [$id => ['type' => 'object']], Dialect::openApi30());
+            },
+        );
+        $describer = new DtoSchemaDescriber(new ComponentRegistry(), $generator);
+        $class = new \ReflectionClass(OptInSchemaDto::class);
+        $input = $describer->describe($class, Direction::Input);
+        self::assertSame($input, $describer->describe($class, Direction::Input, []));
+        self::assertNotSame($input, $describer->describe($class, Direction::Output));
+        $grouped = $describer->describe($class, Direction::Input, ['write', 'public']);
+        self::assertNotSame($input, $grouped);
+        self::assertSame($grouped, $describer->describe($class, Direction::Input, ['public', 'write', 'public']));
+        self::assertNotSame($input, $describer->describe($class, Direction::Input, validationGroups: ['new']));
+        self::assertNotSame($input, $describer->describe($class, Direction::Input, serializationContext: ['attributes' => ['title']]));
+        self::assertNotSame($input, $describer->describe($class, Direction::Input, serializationContext: ['ignored_attributes' => ['title']]));
+        self::assertSame($input, $describer->describe($class, Direction::Input));
+    }
+
+    public function testIncompleteAndInlineRootsRemainRevisitable(): void
+    {
+        $generator = $this->createMock(SchemaGeneratorInterface::class);
+        $ref = ['$ref' => '#/components/schemas/Book'];
+        $dialect = Dialect::openApi30();
+        $generator->expects(self::exactly(4))->method('generate')->willReturn(
+            new Schema(['type' => 'string'], [], $dialect),
+            new Schema(['type' => 'integer'], [], $dialect),
+            new Schema($ref, ['Book' => []], $dialect),
+            new Schema($ref, ['Book' => ['type' => 'object']], $dialect),
+        );
+        $describer = new DtoSchemaDescriber(new ComponentRegistry(), $generator);
+        $class = new \ReflectionClass(OptInSchemaDto::class);
+        self::assertSame(['type' => 'string'], $describer->describe($class, Direction::Input)->schema);
+        self::assertSame(['type' => 'integer'], $describer->describe($class, Direction::Input)->schema);
+        $pending = $describer->describe($class, Direction::Input);
+        self::assertSame($pending, $describer->describe($class, Direction::Input));
+        self::assertSame(['type' => 'object'], $pending->schema);
+    }
+
     public function testEmptyInlineSchemaFromApplicationResolverStaysAnObject(): void
     {
         $registry = new ComponentRegistry();
@@ -47,7 +95,7 @@ final class DtoSchemaDescriberTest extends TestCase
             {
             }
 
-            public function resolve(ObjectType|GenericType $type, Configuration $config, SchemaDocument $document, ?DefinitionParent $parent = null): ?array
+            public function resolve(ObjectType|GenericType $type, Configuration $config, SchemaDocument $document, ?DefinitionParent $parent = null): array
             {
                 return $this->schema;
             }
