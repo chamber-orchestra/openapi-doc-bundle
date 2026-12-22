@@ -55,8 +55,11 @@ class OpenApiSerializer
         $queryExpansions = [];
         $keyedQueries = [];
         $responseSchemas = [];
+        $componentResponses = [];
         $requestMedia = [];
+        $requestBodies = [];
         $defaultSecurity = null;
+        $defaultParameters = [];
         $explicitRefs = [];
         $autoRefs = [];
         foreach ($autoResponses as $status => $name) {
@@ -88,6 +91,14 @@ class OpenApiSerializer
                         ? (string) $status
                         : (string) ($response->status ?? 200);
                     $content = $response->headers['Content-Type'] ?? $defaultResponseContent;
+                    // Only the first component for a status owns the complete response.
+                    // Additional components can contribute other media to the same status.
+                    $shape = $operation->responseShape ?? ResponseShape::ITEM;
+                    $shared = null === $operation->metadataSchema && null !== $response->id && !isset($responses[$httpStatus]);
+                    if ($shared && isset($componentResponses[$shape->value][$content][$response->id])) {
+                        $responses[$httpStatus] = $componentResponses[$shape->value][$content][$response->id];
+                        continue;
+                    }
                     $responses[$httpStatus]['description'] = $response->id ?? 'Successful response';
                     $responses[$httpStatus]['content'][$content]['schema'] = $this->buildResponseSchema(
                         $response,
@@ -97,6 +108,9 @@ class OpenApiSerializer
                         $responseSchemas,
                         $operation->metadataSchema,
                     );
+                    if ($shared) {
+                        $componentResponses[$shape->value][$content][$response->id] = $responses[$httpStatus];
+                    }
                 } elseif (\is_string($response) && !isset($responses[$status])) {
                     // Explicit references depend on the response name, not the HTTP status.
                     $responses[$status] = $explicitRefs[$response] ??= ['$ref' => '#/components/responses/'.$response];
@@ -126,9 +140,21 @@ class OpenApiSerializer
                             'schema' => $list ? ['type' => 'array', 'items' => $schema] : $schema,
                         ];
                     }
-                    $pathData['requestBody']['content'] = \array_fill_keys($contentTypes, $requestMedia[$list][$requestId]);
-                    if (null !== $operation->mappedBodyRequired) {
-                        $pathData['requestBody']['required'] = $operation->mappedBodyRequired;
+                    $required = $operation->mappedBodyRequired;
+                    $singleType = 1 === \count($contentTypes) ? \array_first($contentTypes) : null;
+                    // Keep absent, false and true separate without concatenating arbitrary schema names.
+                    $mode = null === $required ? 'implicit' : (int) $required;
+                    if (null !== $singleType && isset($requestBodies[$list][$mode][$singleType][$requestId])) {
+                        $pathData['requestBody'] = $requestBodies[$list][$mode][$singleType][$requestId];
+                    } else {
+                        $body = ['content' => \array_fill_keys($contentTypes, $requestMedia[$list][$requestId])];
+                        if (null !== $required) {
+                            $body['required'] = $required;
+                        }
+                        if (null !== $singleType) {
+                            $requestBodies[$list][$mode][$singleType][$requestId] = $body;
+                        }
+                        $pathData['requestBody'] = $body;
                     }
                 }
             }
@@ -155,29 +181,11 @@ class OpenApiSerializer
                 ];
             }
 
-            // Merge explicitly declared query parameters (params read directly from Request,
-            // not via a form — e.g. forAll, installationId, search on non-form endpoints).
-            foreach ($operation->queryParameters as $name => $paramSpec) {
-                $param = \array_merge(
-                    ['name' => $name, 'in' => 'query', 'required' => false],
-                    $paramSpec,
-                );
-                if (!isset($param['schema'])) {
-                    $param['schema'] = ['type' => 'string'];
-                }
-                $pathData['parameters'][] = $param;
+            if ([] !== $operation->queryParameters) {
+                $this->appendExplicitParameters($pathData, $operation->queryParameters, 'query', $defaultParameters);
             }
-
-            // Merge explicitly declared request headers (rendered as `in: header` parameters).
-            foreach ($operation->headerParameters as $name => $paramSpec) {
-                $param = \array_merge(
-                    ['name' => $name, 'in' => 'header', 'required' => false],
-                    $paramSpec,
-                );
-                if (!isset($param['schema'])) {
-                    $param['schema'] = ['type' => 'string'];
-                }
-                $pathData['parameters'][] = $param;
+            if ([] !== $operation->headerParameters) {
+                $this->appendExplicitParameters($pathData, $operation->headerParameters, 'header', $defaultParameters);
             }
 
             $resolved = $operation->security;
@@ -223,6 +231,22 @@ class OpenApiSerializer
         }
 
         return [$paths, $excludedIds];
+    }
+
+    private function appendExplicitParameters(array &$pathData, array $parameters, string $location, array &$defaults): void
+    {
+        foreach ($parameters as $name => $spec) {
+            if ([] === $spec) {
+                $pathData['parameters'][] = $defaults[$location][$name] ??= [
+                    'name' => $name, 'in' => $location, 'required' => false, 'schema' => ['type' => 'string'],
+                ];
+                continue;
+            }
+
+            $param = \array_merge(['name' => $name, 'in' => $location, 'required' => false], $spec);
+            $param['schema'] ??= ['type' => 'string'];
+            $pathData['parameters'][] = $param;
+        }
     }
 
     private function hasQueryCursor(array $parameters): bool
@@ -502,8 +526,12 @@ class OpenApiSerializer
             // Specification extensions (x-* keys, validated by the Extension attribute) —
             // appended last so they can never shadow structural keys.
             if ($componentData instanceof \ArrayObject) {
+                // A plain ArrayObject cannot change unrelated keys when an extension is added.
+                $existing = \ArrayObject::class === $componentData::class && [] !== $component->extensions
+                    ? $componentData->getArrayCopy()
+                    : null;
                 foreach ($component->extensions as $name => $value) {
-                    if (!\array_key_exists($name, $componentData->getArrayCopy())) {
+                    if (!\array_key_exists($name, $existing ?? $componentData->getArrayCopy())) {
                         $componentData[$name] = $value;
                     }
                 }
