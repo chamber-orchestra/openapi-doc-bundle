@@ -53,6 +53,7 @@ class OpenApiSerializer
         $excludedIds = [];
         // Keep expansions local to this build: callers can mutate components between builds.
         $queryExpansions = [];
+        $responseSchemas = [];
 
         foreach ($operations as $operation) {
             if ('' === $operation->path || '' === $operation->method) {
@@ -85,6 +86,7 @@ class OpenApiSerializer
                         $operation->responseShape,
                         $operation->id,
                         $protoSchemaNames,
+                        $responseSchemas,
                         $operation->metadataSchema,
                     );
                 } else {
@@ -329,12 +331,20 @@ class OpenApiSerializer
         ?ResponseShape $shape,
         ?string $operationId,
         array $protoSchemaNames,
+        array &$responseSchemas,
         ?object $metadataSchema = null,
     ): array {
         $shape ??= ResponseShape::ITEM;
-        $entityRef = ['$ref' => '#/components/schemas/'.$entity->id];
+        $entityId = (string) $entity->id;
+        // Custom metadata belongs to a specific operation. Default envelopes only
+        // depend on the shape and schema id within a single document.
+        if (null === $metadataSchema && isset($responseSchemas[$shape->value][$entityId])) {
+            return $responseSchemas[$shape->value][$entityId];
+        }
 
-        return match ($shape) {
+        $entityRef = ['$ref' => '#/components/schemas/'.$entityId];
+
+        $schema = match ($shape) {
             ResponseShape::ITEM => [
                 'type' => 'object',
                 'properties' => ['data' => $entityRef],
@@ -354,6 +364,12 @@ class OpenApiSerializer
                 $metadataSchema,
             ),
         };
+
+        if (null === $metadataSchema) {
+            $responseSchemas[$shape->value][$entityId] = $schema;
+        }
+
+        return $schema;
     }
 
     /**
