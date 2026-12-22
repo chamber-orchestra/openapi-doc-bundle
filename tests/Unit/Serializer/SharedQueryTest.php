@@ -6,11 +6,63 @@ namespace ChamberOrchestra\OpenApiDocBundle\Tests\Unit\Serializer;
 
 use ChamberOrchestra\OpenApiDocBundle\Model\Component;
 use ChamberOrchestra\OpenApiDocBundle\Model\Operation;
+use ChamberOrchestra\OpenApiDocBundle\Model\Property;
 use ChamberOrchestra\OpenApiDocBundle\Serializer\OpenApiSerializer;
 use PHPUnit\Framework\TestCase;
 
 final class SharedQueryTest extends TestCase
 {
+    public function testWideFormsAndSchemasReadRequiredNamesOnceAndKeepStrictMatching(): void
+    {
+        $required = ['42'];
+        $properties = [42 => ['type' => 'string']];
+        $form = new Component();
+        $form->id = 'Form';
+        $form->properties[] = Property::factory('42', 'string');
+        for ($i = 0; $i < 100; ++$i) {
+            $name = 'field'.$i;
+            $properties[$name] = ['type' => 'string'];
+            $form->properties[] = Property::factory($name, 'string');
+            if (0 === $i % 2) {
+                $required[] = $name;
+            }
+        }
+        $form->required = $required;
+
+        $dto = new Component();
+        $dto->id = 'Dto';
+        $schema = new class(['type' => 'object', 'properties' => $properties, 'required' => $required]) extends \ArrayObject {
+            public int $reads = 0;
+
+            public function offsetGet(mixed $key): mixed
+            {
+                if ('required' === $key) {
+                    ++$this->reads;
+                }
+
+                return parent::offsetGet($key);
+            }
+        };
+        $dto->schema = $schema;
+        $get = new Operation();
+        $get->method = 'GET';
+        $get->path = '/dto';
+        $get->request = $dto;
+        $search = clone $get;
+        $search->path = '/form';
+        $search->request = $form;
+        [$paths] = (new OpenApiSerializer())->serializePaths([$get, $search], null);
+
+        foreach (['/dto', '/form'] as $path) {
+            $params = $paths[$path]['get']['parameters'];
+            self::assertCount(101, $params);
+            self::assertSame('/form' === $path, $params[0]['required']);
+            self::assertTrue($params[99]['required']);
+            self::assertFalse($params[100]['required']);
+        }
+        self::assertSame(1, $schema->reads);
+    }
+
     public function testQueryExpansionIsSharedOnlyWithinOneBuildAndPreservesOperationOverrides(): void
     {
         $properties = new class(['q' => ['type' => 'string']]) extends \ArrayObject {

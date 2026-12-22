@@ -541,6 +541,29 @@ class OpenApiSerializer
     }
 
     /**
+     * Index wider query contracts once. Keep strict comparison for non-string
+     * names, including numeric JSON keys that PHP represents as integers.
+     *
+     * @return array<string, true>|null
+     */
+    private function indexRequiredNames(array $required): ?array
+    {
+        if (\count($required) < 16) {
+            return null;
+        }
+
+        $index = [];
+        foreach ($required as $name) {
+            if (!\is_string($name)) {
+                return null;
+            }
+            $index[$name] = true;
+        }
+
+        return $index;
+    }
+
+    /**
      * Convert a form Component's properties into OpenAPI query parameters.
      *
      * @return array{0: array, 1: string} [queryParams, excludedComponentId]
@@ -553,11 +576,13 @@ class OpenApiSerializer
                 throw new \LogicException(\sprintf('JsonSchema component "%s" cannot be expanded into query parameters; use an object DTO or explicit queryParameters.', $component->id));
             }
             $parameters = [];
+            $required = $schema['required'] ?? [];
+            $index = $this->indexRequiredNames($required);
             foreach ($schema['properties'] ?? [] as $name => $property) {
                 $parameters[] = [
                     'name' => $name,
                     'in' => 'query',
-                    'required' => \in_array($name, $schema['required'] ?? [], true),
+                    'required' => null !== $index && \is_string($name) ? isset($index[$name]) : \in_array($name, $required, true),
                     'schema' => $property,
                 ];
             }
@@ -567,6 +592,7 @@ class OpenApiSerializer
 
         $params = [];
         $required = $component->required;
+        $index = $this->indexRequiredNames($required);
 
         foreach ($component->properties as $property) {
             $schema = [];
@@ -587,7 +613,7 @@ class OpenApiSerializer
             $params[] = [
                 'name' => $property->name,
                 'in' => 'query',
-                'required' => \in_array($property->name, $required, true),
+                'required' => null !== $index && null !== $property->name ? isset($index[$property->name]) : \in_array($property->name, $required, true),
                 'schema' => $schema,
             ];
         }
