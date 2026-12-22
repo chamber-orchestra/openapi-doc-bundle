@@ -25,10 +25,12 @@ class DocumentBuilder
      * bundle convention-over-configuration without hardcoding response shapes.
      */
     private const AUTO_RESPONSE_NAMES = [
+        '400' => 'BadRequestError',
         '401' => 'UnauthorizedError',
         '403' => 'ForbiddenError',
         '404' => 'NotFoundError',
         '422' => 'ValidationError',
+        '429' => 'TooManyRequestsError',
     ];
 
     public function build(

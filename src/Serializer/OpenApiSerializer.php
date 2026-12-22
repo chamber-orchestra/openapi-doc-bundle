@@ -91,7 +91,7 @@ class OpenApiSerializer
             }
 
             if (null !== $operation->request) {
-                if (\in_array(\strtoupper($operation->method), ['GET', 'DELETE', 'HEAD'], true)) {
+                if (null === $operation->mappedBodyRequired && \in_array(\strtoupper($operation->method), ['GET', 'DELETE', 'HEAD'], true)) {
                     [$queryParams, $excludedId] = $this->requestToQueryParams($operation->request);
                     if (null === $operation->request->schema) {
                         $excludedIds[] = $excludedId;
@@ -100,10 +100,20 @@ class OpenApiSerializer
                         $pathData['parameters'] = \array_merge($pathData['parameters'] ?? [], $queryParams);
                     }
                 } else {
-                    $requestContentType = $operation->requestContentType ?? 'application/json';
-                    $pathData['requestBody']['content'][$requestContentType]['schema']['$ref'] =
-                        '#/components/schemas/'.$operation->request->id;
+                    $contentTypes = $operation->mappedContentTypes ?: [$operation->requestContentType ?? 'application/json'];
+                    $schema = ['$ref' => '#/components/schemas/'.$operation->request->id];
+                    if ($operation->mappedBodyIsList) {
+                        $schema = ['type' => 'array', 'items' => $schema];
+                    }
+                    $pathData['requestBody']['content'] = \array_fill_keys($contentTypes, ['schema' => $schema]);
+                    if (null !== $operation->mappedBodyRequired) {
+                        $pathData['requestBody']['required'] = $operation->mappedBodyRequired;
+                    }
                 }
+            }
+
+            if ([] !== $operation->mappedQueries) {
+                $this->appendMappedQueries($pathData, $operation);
             }
 
             // For cursor-paginated endpoints, auto-inject `cursor` if not already present.
@@ -114,7 +124,7 @@ class OpenApiSerializer
             // query-params expansion above; otherwise documenting it would mislead clients.
             if (ResponseShape::PAGINATED_LIST === $operation->responseShape) {
                 $existing = \array_column($pathData['parameters'] ?? [], 'name');
-                if (!\in_array('cursor', $existing, true)) {
+                if (!isset($operation->queryParameters['cursor']) && !\in_array('cursor', $existing, true)) {
                     $pathData['parameters'][] = [
                         'name' => 'cursor',
                         'in' => 'query',
@@ -176,6 +186,13 @@ class OpenApiSerializer
             // operation hasn't already documented that status code explicitly.
             $this->injectAutoResponses($responses, $operation, $autoResponses, $isProtected);
 
+            foreach ($operation->validationStatuses as $status => $_) {
+                $responses[$status] ??= ['description' => 'Request validation failed'];
+            }
+            if ($operation->rateLimited) {
+                $this->addRateLimitResponses($responses, $operation->exposeRateLimitHeaders);
+            }
+
             $pathData['responses'] = $responses;
             $paths[$operation->path][\strtolower($operation->method)] = $pathData;
         }
@@ -188,6 +205,61 @@ class OpenApiSerializer
         return [$paths, $excludedIds];
     }
 
+    private function appendMappedQueries(array &$pathData, Operation $operation): void
+    {
+        $existing = $operation->queryParameters;
+        foreach ($pathData['parameters'] ?? [] as $parameter) {
+            if ('query' === $parameter['in']) {
+                $existing[$parameter['name']] = true;
+            }
+        }
+
+        foreach ($operation->mappedQueries as ['component' => $component, 'key' => $key, 'required' => $required]) {
+            if (null !== $key) {
+                $params = [[
+                    'name' => $key, 'in' => 'query', 'required' => $required,
+                    'style' => 'deepObject', 'explode' => true,
+                    'schema' => ['$ref' => '#/components/schemas/'.$component->id],
+                ]];
+            } else {
+                [$params] = $this->requestToQueryParams($component);
+            }
+
+            foreach ($params as $parameter) {
+                if (!isset($existing[$parameter['name']])) {
+                    $existing[$parameter['name']] = true;
+                    $parameter['required'] = $required && $parameter['required'];
+                    $pathData['parameters'][] = $parameter;
+                }
+            }
+        }
+    }
+
+    private function addRateLimitResponses(array &$responses, bool $exposeHeaders): void
+    {
+        $responses[429] ??= [
+            'description' => 'Too Many Requests',
+            'headers' => ['Retry-After' => [
+                'description' => 'Seconds before retrying',
+                'schema' => ['type' => 'integer', 'minimum' => 0],
+            ]],
+        ];
+
+        if (!$exposeHeaders) {
+            return;
+        }
+
+        foreach ($responses as $status => $response) {
+            // OpenAPI 3.0 forbids siblings of a Reference Object. Shared responses own their headers.
+            if (isset($response['$ref'])) {
+                continue;
+            }
+            foreach (['Limit', 'Remaining', 'Reset'] as $suffix) {
+                $responses[$status]['headers']['X-RateLimit-'.$suffix] ??= ['schema' => ['type' => 'integer']];
+            }
+        }
+    }
+
     /**
      * @param array<array-key, mixed>  $responses     mutated in place
      * @param array<array-key, string> $autoResponses status → proto response name
@@ -198,10 +270,13 @@ class OpenApiSerializer
             return;
         }
 
-        $hasForm = null !== $operation->request;
+        $hasForm = null !== $operation->request && null === $operation->mappedBodyRequired;
         $hasPathParam = 1 === \preg_match('/\{[^}]+\}/', $operation->path);
 
-        $needed = [];
+        $needed = \array_keys($operation->validationStatuses);
+        if ($operation->rateLimited) {
+            $needed[] = '429';
+        }
         if ($isProtected) {
             $needed[] = '401';
             $needed[] = '403';

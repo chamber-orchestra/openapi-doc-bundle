@@ -16,6 +16,7 @@ use Symfony\Component\JsonSchema\Direction;
 use Symfony\Component\JsonSchema\SchemaDocument;
 use Symfony\Component\JsonSchema\SchemaGeneratorInterface;
 use Symfony\Component\TypeInfo\Type;
+use Symfony\Component\Validator\Constraints\GroupSequence;
 
 /** Keeps one definition graph for all opted-in DTOs in this generation pipeline. */
 final class DtoSchemaDescriber
@@ -47,17 +48,26 @@ final class DtoSchemaDescriber
     }
 
     /** @param list<string>|null $groups */
-    public function describe(\ReflectionClass $class, Direction $direction, ?array $groups = null): Component
-    {
+    public function describe(
+        \ReflectionClass $class,
+        Direction $direction,
+        ?array $groups = null,
+        array|GroupSequence|null $validationGroups = null,
+        array $serializationContext = [],
+    ): Component {
         if (null === $this->generator) {
             throw new \LogicException('Register Symfony\\Component\\JsonSchema\\JsonSchemaBundle to describe #[JsonSchema] DTOs.');
         }
 
-        $options = $class->getAttributes(JsonSchema::class)[0]->newInstance();
+        // An explicit HTTP mapping opts the input into schema generation on its own.
+        $attribute = $class->getAttributes(JsonSchema::class)[0] ?? null;
+        $options = $attribute?->newInstance() ?? new JsonSchema();
         $config = new Configuration(
             dialect: Dialect::openApi30(),
             groups: $groups ?? (Direction::Input === $direction ? $options->inputGroups : $options->outputGroups),
-            validationGroups: $options->validationGroups,
+            attributes: $serializationContext['attributes'] ?? null,
+            ignoredAttributes: $serializationContext['ignored_attributes'] ?? [],
+            validationGroups: $validationGroups ?? $options->validationGroups,
             direction: $direction,
             context: [self::CONTEXT_KEY => true],
         );

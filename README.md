@@ -9,6 +9,7 @@ Symfony bundle that **auto-generates OpenAPI 3.0.1 documentation** for applicati
 - Automatic schema inference from View classes (`ViewInterface`, `IterableView`)
 - Automatic schema inference from plain DTO classes
 - Opt-in Symfony JsonSchema inference for serializer-aware DTO input/output contracts
+- Mapped controller bodies, query strings, headers and rate limits from Symfony attributes
 - BackedEnum properties → `enum` values in schemas
 - `Uuid`/`Ulid` → `{ type: string, format: uuid }`
 - `DateTime`/`DateTimeImmutable` → `{ type: string, format: date-time }`
@@ -142,6 +143,63 @@ with JsonSchema 8.2.2. See the [Symfony JsonSchema announcement](https://symfony
 composer test
 vendor/bin/phpunit --do-not-cache-result tests/Integrational/JsonSchemaIntegrationTest.php tests/Unit/JsonSchema
 ```
+
+### Symfony controller arguments and rate limits
+
+A Symfony HTTP mapping on a documented action opts the corresponding input into
+schema generation. Plain service arguments and unannotated parameters are skipped.
+In custom kernels without a schema generator, implicit DTO inference is skipped.
+An explicit `#[JsonSchema]` DTO still requires the generator.
+
+```php
+use ChamberOrchestra\OpenApiDocBundle\Attribute\Operation;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+use Symfony\Component\HttpKernel\Attribute\MapRequestHeader;
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+use Symfony\Component\HttpKernel\Attribute\RateLimit;
+use Symfony\Component\Routing\Attribute\Route;
+
+#[Route('/books', methods: ['POST'])]
+#[Operation(responses: [201 => BookView::class])]
+#[RateLimit('book_writes', exposeHeaders: true)]
+final class AddBook
+{
+    public function __invoke(
+        #[MapRequestPayload(acceptFormat: 'json')] CreateBook $input,
+        #[MapRequestHeader('X-Trace-Id')] string $traceId,
+        #[MapQueryString(key: 'filter')] ?BookFilter $filter = null,
+    ): BookView {
+        // ...
+    }
+}
+```
+
+- A mapped DTO body uses Symfony JsonSchema in the input direction. An array
+  argument with `#[MapRequestPayload(type: BookInput::class)]` describes a list.
+  `acceptFormat` uses Symfony's MIME types. Set `requestContentType` explicitly
+  for custom formats. JSON remains the default when no format is declared.
+- A mapped query DTO expands into query parameters on any HTTP method. With
+  `key`, it becomes a `deepObject` parameter such as `filter[author]=Ada`.
+  Static serializer groups, ignored attributes and validation groups are used.
+  Generation never executes dynamic group callbacks.
+- A mapped header follows Symfony's naming and optionality rules. Only mapped
+  string headers are passed to `generateForParameters()`. Header defaults are
+  omitted. OpenAPI reserves `Authorization`, `Content-Type` and `Accept`, so
+  the bundle skips these header parameters.
+- Explicit `#[Operation]` request schemas, groups, content types, matching
+  query/header parameters and response codes take precedence. With both a body
+  and a query DTO, request groups apply to the body and the query keeps its own
+  serialization context. The mapped
+  `validationFailedStatusCode` controls validation responses. Shared responses
+  named `BadRequestError`, `NotFoundError` and `ValidationError` are reused
+  for 400, 404 and 422 when available.
+- A class or method `#[RateLimit]` documents a possible 429 response for
+  matching methods. A constant `if: false` disables it. Runtime expressions
+  are never evaluated. The generated 429 includes `Retry-After`, and
+  `exposeHeaders: true` adds optional `X-RateLimit-*` headers to inline responses.
+  If you supply `TooManyRequestsError` in `proto.yaml` or reference a shared
+  response explicitly, define the headers there. Runtime-only limits installed
+  by listeners require explicit documentation.
 
 ### proto.yaml
 

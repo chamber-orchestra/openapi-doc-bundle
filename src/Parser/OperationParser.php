@@ -80,6 +80,7 @@ class OperationParser implements OperationParserInterface
             }
         }
         $model->request = $requestModel;
+        $model->requestGroups = $instance->requestGroups;
         $model->responseGroups = $instance->responseGroups;
 
         return $model;

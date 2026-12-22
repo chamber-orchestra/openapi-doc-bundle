@@ -39,6 +39,10 @@ services:
         arguments:
             $generator: '@?json_schema.generator'
 
+    ChamberOrchestra\OpenApiDocBundle\Parser\MappedInputParser:
+        arguments:
+            $generator: '@?json_schema.generator'
+
     ChamberOrchestra\OpenApiDocBundle\JsonSchema\PropertyAttributeEnricher:
         autoconfigure: false
         tags:

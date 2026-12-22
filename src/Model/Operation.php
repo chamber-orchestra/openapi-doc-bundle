@@ -17,6 +17,25 @@ class Operation extends Model
 
     public ?string $description = '';
     public ?object $request = null;
+    /** @var list<string>|null */
+    public ?array $requestGroups = null;
+
+    /** Null preserves the legacy HTTP method convention for explicit requests. */
+    public ?bool $mappedBodyRequired = null;
+    public bool $mappedBodyIsList = false;
+
+    /** @var list<string> */
+    public array $mappedContentTypes = [];
+
+    /** @var list<array{component: Component, key: ?string, required: bool}> */
+    public array $mappedQueries = [];
+
+    /** @var array<int, true> */
+    public array $validationStatuses = [];
+
+    public bool $rateLimited = false;
+    public bool $exposeRateLimitHeaders = false;
+
     public array $security = [];
     public array $responses = [];
 

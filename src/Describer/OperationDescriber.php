@@ -8,6 +8,7 @@ use ChamberOrchestra\OpenApiDocBundle\Model\Operation;
 use ReflectionClass;
 use ReflectionNamedType;
 use ReflectionUnionType;
+use Symfony\Component\HttpKernel\Attribute\RateLimit;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use function array_merge;
 
@@ -38,7 +39,18 @@ class OperationDescriber extends AbstractDescriber
         }
 
         // #[IsGranted] may sit on __invoke() instead of the class.
-        return array_merge($reflection->getAttributes(), $invoke->getAttributes(IsGranted::class), $types);
+        // Resolve transport metadata last, after the route and explicit operation overrides.
+        $attributes = [];
+        $limits = $invoke->getAttributes(RateLimit::class, \ReflectionAttribute::IS_INSTANCEOF);
+        foreach ($reflection->getAttributes() as $attribute) {
+            if (\is_a($attribute->getName(), RateLimit::class, true)) {
+                $limits[] = $attribute;
+            } else {
+                $attributes[] = $attribute;
+            }
+        }
+
+        return array_merge($attributes, $invoke->getAttributes(IsGranted::class), $types, $limits, $invoke->getNumberOfParameters() ? [$invoke] : []);
     }
 
     protected function getModel(): string
