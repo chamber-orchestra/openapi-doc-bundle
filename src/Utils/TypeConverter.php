@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace ChamberOrchestra\OpenApiDocBundle\Utils;
 
-use DateTimeImmutable;
-use DateTimeInterface;
-use ReflectionEnum;
 use Symfony\Component\Uid\AbstractUid;
 
 class TypeConverter
@@ -20,13 +17,13 @@ class TypeConverter
      */
     public function toOpenApiType(string $phpType): ?string
     {
-        return match (ltrim($phpType, '?')) {
-            'int'               => 'integer',
-            'float'             => 'number',
+        return match (\ltrim($phpType, '?')) {
+            'int' => 'integer',
+            'float' => 'number',
             'bool', 'false', 'true' => 'boolean',
-            'string'            => 'string',
+            'string' => 'string',
             'array', 'iterable' => 'array',
-            default             => null,
+            default => null,
         };
     }
 
@@ -37,9 +34,9 @@ class TypeConverter
      */
     public function toLiteralEnum(string $phpType): ?array
     {
-        return match (ltrim($phpType, '?')) {
+        return match (\ltrim($phpType, '?')) {
             'false' => [false],
-            'true'  => [true],
+            'true' => [true],
             default => null,
         };
     }
@@ -57,25 +54,25 @@ class TypeConverter
             return $this->enumSchemas[$phpClass];
         }
 
-        if (enum_exists($phpClass) && is_a($phpClass, \BackedEnum::class, true)) {
-            $enum = new ReflectionEnum($phpClass);
+        if (\is_a($phpClass, \DateTimeInterface::class, true)) {
+            return ['type' => 'string', 'format' => 'date-time'];
+        }
+
+        if (\enum_exists($phpClass) && \is_a($phpClass, \BackedEnum::class, true)) {
+            $enum = new \ReflectionEnum($phpClass);
             $backingType = $enum->getBackingType()->getName();
             /** @var list<\BackedEnum> $cases */
             $cases = $phpClass::cases();
 
             // Cache only canonical names, so aliases and varying case never grow the index.
             return $this->enumSchemas[$enum->getName()] = [
-                'type' => $backingType === 'int' ? 'integer' : 'string',
-                'enum' => array_map(static fn(\BackedEnum $c) => $c->value, $cases),
+                'type' => 'int' === $backingType ? 'integer' : 'string',
+                'enum' => \array_map(static fn (\BackedEnum $c) => $c->value, $cases),
             ];
         }
 
-        if (class_exists(AbstractUid::class) && is_a($phpClass, AbstractUid::class, true)) {
+        if (\class_exists(AbstractUid::class) && \is_a($phpClass, AbstractUid::class, true)) {
             return ['type' => 'string', 'format' => 'uuid'];
-        }
-
-        if (is_a($phpClass, DateTimeInterface::class, true) || is_a($phpClass, DateTimeImmutable::class, true)) {
-            return ['type' => 'string', 'format' => 'date-time'];
         }
 
         return null;

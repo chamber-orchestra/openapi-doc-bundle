@@ -27,16 +27,16 @@ class TypeConverterTest extends TestCase
     public static function primitiveTypesProvider(): array
     {
         return [
-            'int'      => ['int', 'integer'],
-            'float'    => ['float', 'number'],
-            'bool'     => ['bool', 'boolean'],
-            'string'   => ['string', 'string'],
-            'array'    => ['array', 'array'],
+            'int' => ['int', 'integer'],
+            'float' => ['float', 'number'],
+            'bool' => ['bool', 'boolean'],
+            'string' => ['string', 'string'],
+            'array' => ['array', 'array'],
             'iterable' => ['iterable', 'array'],
-            '?int'     => ['?int', 'integer'],
-            '?string'  => ['?string', 'string'],
-            '?bool'    => ['?bool', 'boolean'],
-            '?float'   => ['?float', 'number'],
+            '?int' => ['?int', 'integer'],
+            '?string' => ['?string', 'string'],
+            '?bool' => ['?bool', 'boolean'],
+            '?float' => ['?float', 'number'],
         ];
     }
 
@@ -77,13 +77,21 @@ class TypeConverterTest extends TestCase
 
     public function testUuidMapsToStringWithUuidFormat(): void
     {
-        if (!class_exists(Uuid::class)) {
+        if (!\class_exists(Uuid::class)) {
             self::markTestSkipped('symfony/uid not installed');
         }
 
         $result = $this->converter->toOpenApiProperty(Uuid::class);
 
         self::assertSame(['type' => 'string', 'format' => 'uuid'], $result);
+    }
+
+    public function testMutableAndInheritedDatesUseTheDateTimeContract(): void
+    {
+        $immutable = new class extends \DateTimeImmutable {};
+        foreach ([\DateTime::class, $immutable::class, '\DateTimeImmutable'] as $class) {
+            self::assertSame(['type' => 'string', 'format' => 'date-time'], $this->converter->toOpenApiProperty($class));
+        }
     }
 
     public function testDateTimeImmutableMapsToStringWithDateTimeFormat(): void
