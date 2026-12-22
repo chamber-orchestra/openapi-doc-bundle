@@ -47,4 +47,23 @@ final class OpenApi30SchemaNormalizerTest extends TestCase
         $schema = ['type' => 'object', 'example' => ['nullable' => true, '$ref' => 'literal'], 'x-data' => ['nullable' => true]];
         self::assertSame($schema, (new OpenApi30SchemaNormalizer())->normalize($schema));
     }
+
+    public function testDecoratedLeavesDoNotHideNestedNullableReferences(): void
+    {
+        $leaf = ['type' => 'string', 'nullable' => true, 'enum' => ['x'], 'title' => 'Code'];
+        $ref = ['$ref' => '#/components/schemas/Child', 'nullable' => true, 'example' => null, 'readOnly' => true];
+        $normalizer = new OpenApi30SchemaNormalizer();
+        foreach (['properties', 'definitions', '$defs', 'anyOf', 'allOf', 'oneOf'] as $keyword) {
+            $input = ['type' => 'object', 'description' => 'root', $keyword => [$leaf, $ref]];
+            $out = $normalizer->normalize($input);
+            self::assertSame(['x', null], $out[$keyword][0]['enum']);
+            self::assertSame(['x'], $input[$keyword][0]['enum']);
+            self::assertSame(['anyOf', 'example', 'readOnly'], \array_keys($out[$keyword][1]));
+            self::assertSame('#/components/schemas/Child', $out[$keyword][1]['anyOf'][0]['allOf'][0]['$ref']);
+        }
+        foreach (['items', 'additionalProperties', 'not'] as $keyword) {
+            $out = $normalizer->normalize(['type' => 'array', $keyword => $leaf]);
+            self::assertSame(['x', null], $out[$keyword]['enum']);
+        }
+    }
 }
