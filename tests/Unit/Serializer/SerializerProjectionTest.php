@@ -39,6 +39,35 @@ final class SerializerProjectionTest extends TestCase
         self::assertSame(['type' => 'number'], $paths['/explicit']['get']['parameters'][0]['schema']);
     }
 
+    public function testDefaultPaginationValidationBelongsToOneDocumentAndStartsAtTheFirstComponent(): void
+    {
+        $operations = [];
+        foreach (['NoEntity', 'Products', 'Offers'] as $name) {
+            $op = new Operation();
+            $op->path = '/'.$name;
+            $op->method = 'GET';
+            $op->id = 'list'.$name;
+            $op->responseShape = ResponseShape::PAGINATED_LIST;
+            if ('NoEntity' !== $name) {
+                $entity = new Component();
+                $entity->id = $name;
+                $op->responses[200] = $entity;
+            }
+            $operations[] = $op;
+        }
+        $serializer = new OpenApiSerializer();
+        [$paths] = $serializer->serializePaths($operations, null, [], ['Other', 'PaginationMetadata']);
+        foreach (['Products', 'Offers'] as $name) {
+            $schema = $paths['/'.$name]['get']['responses'][200]['content']['application/json']['schema'];
+            self::assertSame('#/components/schemas/'.$name, $schema['properties']['data']['items']['$ref']);
+            self::assertSame('#/components/schemas/PaginationMetadata', $schema['properties']['metadata']['$ref']);
+        }
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('listProducts');
+        $serializer->serializePaths($operations, null, [], ['Other']);
+    }
+
     public function testExplicitMetadataVariesByEntityAndCannotBypassValidationOfDefault(): void
     {
         $operations = [];

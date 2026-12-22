@@ -442,14 +442,19 @@ class OpenApiSerializer
 
             return $responseMedia['custom'][$entityId][$metadataId] ??= ['schema' => $this->buildPaginatedSchema(
                 ['$ref' => '#/components/schemas/'.$entityId],
-                $operationId,
-                $protoSchemaNames,
                 $metadataId,
             )];
         }
 
         if (isset($responseMedia[$shape->value][$entityId])) {
             return $responseMedia[$shape->value][$entityId];
+        }
+
+        // Only default pagination writes this bucket. Its first entry proves
+        // the shared schema exists for this document, regardless of entity ID.
+        if (ResponseShape::PAGINATED_LIST === $shape && !isset($responseMedia[$shape->value])
+            && !\in_array(self::PAGINATION_METADATA_SCHEMA, $protoSchemaNames, true)) {
+            throw new \LogicException(\sprintf('Operation "%s" declares ResponseShape::PAGINATED_LIST but proto.yaml does not define a `components.schemas.%s` schema. Add it to proto.yaml, name a schema of your own with `metadataSchema:`, or change the response shape.', $operationId ?? '(unknown)', self::PAGINATION_METADATA_SCHEMA));
         }
 
         $entityRef = ['$ref' => '#/components/schemas/'.$entityId];
@@ -469,9 +474,7 @@ class OpenApiSerializer
             ],
             ResponseShape::PAGINATED_LIST => $this->buildPaginatedSchema(
                 $entityRef,
-                $operationId,
-                $protoSchemaNames,
-                null,
+                self::PAGINATION_METADATA_SCHEMA,
             ),
         };
 
@@ -480,29 +483,18 @@ class OpenApiSerializer
 
     /**
      * @param array{'$ref': string} $entityRef
-     * @param string[]              $protoSchemaNames
      *
      * @return array<string, mixed>
      */
     private function buildPaginatedSchema(
         array $entityRef,
-        ?string $operationId,
-        array $protoSchemaNames,
-        ?string $metadataId,
+        string $metadataId,
     ): array {
-        // An operation may name its own metadata schema; only the shared default has to be
-        // proven present in proto.yaml. A described view class is registered as a component
-        // by the parser, and a caller-supplied proto name is their statement that it exists —
-        // checking it here would reject the very case this argument was added for.
-        if (null === $metadataId && !\in_array(self::PAGINATION_METADATA_SCHEMA, $protoSchemaNames, true)) {
-            throw new \LogicException(\sprintf('Operation "%s" declares ResponseShape::PAGINATED_LIST but proto.yaml does not define a `components.schemas.%s` schema. Add it to proto.yaml, name a schema of your own with `metadataSchema:`, or change the response shape.', $operationId ?? '(unknown)', self::PAGINATION_METADATA_SCHEMA));
-        }
-
         return [
             'type' => 'object',
             'properties' => [
                 'data' => ['type' => 'array', 'items' => $entityRef],
-                'metadata' => ['$ref' => '#/components/schemas/'.($metadataId ?? self::PAGINATION_METADATA_SCHEMA)],
+                'metadata' => ['$ref' => '#/components/schemas/'.$metadataId],
             ],
             'required' => ['data', 'metadata'],
         ];

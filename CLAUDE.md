@@ -26,7 +26,7 @@ composer install
 ## Schema generation and regression checks
 
 - `#[JsonSchema]` opts a DTO into Symfony's OpenAPI 3.0 dialect through `src/JsonSchema/DtoSchemaDescriber.php`. Keep legacy parsers available. Check input and output separately, including explicit empty groups, nullable fields, required properties and nested references.
-- Scope schema, parameter and media reuse to one document. Keep endpoint overrides, validation groups, response status, content type and pagination metadata isolated. Preserve the priority of explicit `proto.yaml` schemas.
+- Scope schema, parameter and media reuse to one document. Only the first implicit paginated response checks the shared PaginationMetadata name in the proto schema list. Keep explicit overrides out of that cache bucket. Keep endpoint overrides, validation groups, response status, content type and pagination metadata isolated. Preserve the priority of explicit `proto.yaml` schemas.
 - In `src/Serializer/OpenApiSerializer.php`, expanding query parameters does not prove their component is unused. Check surviving references in paths and schemas, including cycles and shared components, before dropping a candidate.
 
 ```sh
