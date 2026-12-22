@@ -35,6 +35,9 @@ final class DtoSchemaDescriber
     /** @var array<string, Component> Fully materialized root schemas for this document only. */
     private array $roots = [];
 
+    /** @var array<string, array<class-string, Component>> Completed default roots by direction and DTO. */
+    private array $defaultRoots = [];
+
     public function __construct(
         private ComponentRegistry $registry,
         private ?SchemaGeneratorInterface $generator = null,
@@ -62,6 +65,13 @@ final class DtoSchemaDescriber
             throw new \LogicException('Register Symfony\\Component\\JsonSchema\\JsonSchemaBundle to describe #[JsonSchema] DTOs.');
         }
 
+        // With no caller overrides, the effective groups come solely from the class attribute.
+        $className = $class->getName();
+        $defaults = null === $groups && null === $validationGroups && [] === $serializationContext;
+        if ($defaults && isset($this->defaultRoots[$direction->name][$className])) {
+            return $this->defaultRoots[$direction->name][$className];
+        }
+
         // An explicit HTTP mapping opts the input into schema generation on its own.
         $attribute = $class->getAttributes(JsonSchema::class)[0] ?? null;
         $options = $attribute?->newInstance() ?? new JsonSchema();
@@ -78,14 +88,18 @@ final class DtoSchemaDescriber
         // its entire reachable graph. Use normalized options so e.g. group order
         // cannot multiply cache entries, and keep input and output shapes separate.
         $key = \serialize([
-            $class->getName(), $direction, $config->groups, $config->validationGroups,
+            $className, $direction, $config->groups, $config->validationGroups,
             $config->attributes, $config->ignoredAttributes,
         ]);
         if (isset($this->roots[$key])) {
+            if ($defaults) {
+                $this->defaultRoots[$direction->name][$className] = $this->roots[$key];
+            }
+
             return $this->roots[$key];
         }
 
-        $schema = $this->generator->generate(Type::object($class->getName()), $config, $this->document);
+        $schema = $this->generator->generate(Type::object($className), $config, $this->document);
         $root = $schema->getRoot();
         // Schema contains only the current root's reachable definitions. Reading the
         // entire document here repeatedly encoded every previous, unrelated graph.
@@ -98,7 +112,7 @@ final class DtoSchemaDescriber
             $id = $rootDefinition;
         } else {
             // Application resolvers may supply inline schemas instead of an object definition.
-            $id = $class->getShortName().'-'.\strtolower($direction->name).'-'.\substr(\hash('sha256', \serialize([$class->getName(), $config])), 0, 12);
+            $id = $class->getShortName().'-'.\strtolower($direction->name).'-'.\substr(\hash('sha256', \serialize([$className, $config])), 0, 12);
             $definitions[$id] = $root;
             $inlineId = $id;
         }
@@ -133,6 +147,9 @@ final class DtoSchemaDescriber
         // builds also need another pass when a reachable node is still pending.
         if (null === $inlineId && [] === \array_diff_key($definitions, $this->completedDefinitions)) {
             $this->roots[$key] = $this->components[$id];
+            if ($defaults) {
+                $this->defaultRoots[$direction->name][$className] = $this->components[$id];
+            }
         }
 
         return $this->components[$id];

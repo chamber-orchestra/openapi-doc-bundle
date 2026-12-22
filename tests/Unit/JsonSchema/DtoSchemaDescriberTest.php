@@ -23,6 +23,37 @@ use Symfony\Component\TypeInfo\Type\ObjectType;
 
 final class DtoSchemaDescriberTest extends TestCase
 {
+    public function testCompletedDefaultsSkipAttributeDiscoveryAndRemainScopedToDirectionAndDocument(): void
+    {
+        $class = new class(OptInSchemaDto::class) extends \ReflectionClass {
+            public int $reads = 0;
+
+            public function getAttributes(?string $name = null, int $flags = 0): array
+            {
+                ++$this->reads;
+
+                return parent::getAttributes($name, $flags);
+            }
+        };
+        $generator = $this->createMock(SchemaGeneratorInterface::class);
+        $generator->expects(self::exactly(3))->method('generate')->willReturnCallback(
+            static function (mixed $type, Configuration $config): Schema {
+                $id = 'Record'.$config->direction->name;
+
+                return new Schema(['$ref' => '#/components/schemas/'.$id], [$id => ['type' => 'object']], Dialect::openApi30());
+            },
+        );
+        $first = new DtoSchemaDescriber(new ComponentRegistry(), $generator);
+        $input = $first->describe($class, Direction::Input);
+        $output = $first->describe($class, Direction::Output);
+        self::assertNotSame($input, $output);
+        self::assertSame($input, $first->describe($class, Direction::Input));
+        self::assertSame($output, $first->describe($class, Direction::Output));
+        self::assertSame(2, $class->reads);
+        $second = new DtoSchemaDescriber(new ComponentRegistry(), $generator);
+        self::assertNotSame($input, $second->describe($class, Direction::Input));
+    }
+
     public function testRepeatedRootsAreGeneratedOncePerEffectiveShape(): void
     {
         $generator = $this->createMock(SchemaGeneratorInterface::class);
