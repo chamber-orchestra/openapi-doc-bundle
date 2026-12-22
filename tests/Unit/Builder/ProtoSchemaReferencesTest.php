@@ -19,7 +19,7 @@ final class ProtoSchemaReferencesTest extends TestCase
     {
         $operations = new OperationRegistry();
         $components = new ComponentRegistry();
-        foreach (['Filter', 'Search', 'Unused', 'Override'] as $name) {
+        foreach (['Filter', 'Search', 'Nested', 'Unused', 'Override'] as $name) {
             $component = new Component();
             $component->id = $name;
             $component->properties = [Property::factory('text', 'string')];
@@ -39,6 +39,7 @@ final class ProtoSchemaReferencesTest extends TestCase
                     'type' => 'object',
                     'properties' => [
                         'filter' => ['$ref' => '#/components/schemas/Filter'],
+                        'label' => ['$ref' => '#/components/schemas/Nested/properties/text'],
                         'override' => ['$ref' => '#/components/schemas/Override'],
                     ],
                 ],
@@ -54,6 +55,7 @@ final class ProtoSchemaReferencesTest extends TestCase
         $schemas = $output['components']['schemas'];
         self::assertArrayHasKey('Filter', $schemas);
         self::assertArrayHasKey('Search', $schemas);
+        self::assertArrayHasKey('Nested', $schemas);
         self::assertArrayNotHasKey('Unused', $schemas);
         self::assertSame($proto['schemas']['Override'], $schemas['Override']);
         self::assertSame($proto['responses'], $output['components']['responses']);

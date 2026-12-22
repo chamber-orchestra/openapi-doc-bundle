@@ -607,6 +607,10 @@ class OpenApiSerializer
             foreach ($schema as $key => $value) {
                 if ('$ref' === $key && \is_string($value) && \str_starts_with($value, '#/components/schemas/')) {
                     $id = \substr($value, \strlen('#/components/schemas/'));
+                    // A JSON Pointer can continue into a property of the referenced schema.
+                    if (false !== $slash = \strpos($id, '/')) {
+                        $id = \substr($id, 0, $slash);
+                    }
                     if (null === $wanted || isset($wanted[$id])) {
                         $referenced[$id] = true;
                         if (null !== $wanted && \count($referenced) === \count($wanted)) {
