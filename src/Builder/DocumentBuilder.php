@@ -29,6 +29,8 @@ class DocumentBuilder
         '401' => 'UnauthorizedError',
         '403' => 'ForbiddenError',
         '404' => 'NotFoundError',
+        '413' => 'PayloadTooLargeError',
+        '415' => 'UnsupportedMediaTypeError',
         '422' => 'ValidationError',
         '429' => 'TooManyRequestsError',
     ];

@@ -33,6 +33,9 @@ class Operation extends Model
     /** @var array<int, true> */
     public array $validationStatuses = [];
 
+    /** @var array<int, array<string, mixed>> Defaults after explicit and shared response definitions. */
+    public array $mappedErrors = [];
+
     public bool $rateLimited = false;
     public bool $exposeRateLimitHeaders = false;
 

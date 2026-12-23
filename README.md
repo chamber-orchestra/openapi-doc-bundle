@@ -212,6 +212,52 @@ final class AddBook
   response explicitly, define the headers there. Runtime-only limits installed
   by listeners require explicit documentation.
 
+### FormBundle API input DTOs
+
+When the optional FormBundle provides `ApiPayload` and `ApiQuery`, put
+`#[Operation]` and `#[Route]` on the action class and annotate the arguments of
+`__invoke()`. The scanner discovers invokable classes. A route on an ordinary
+controller method alone is outside this convention. Keep each class in its own
+autoloadable file. The example assumes the response is wrapped in `data`.
+
+```php
+use ChamberOrchestra\FormBundle\Attribute\ApiPayload;
+use ChamberOrchestra\FormBundle\Attribute\ApiQuery;
+use ChamberOrchestra\OpenApiDocBundle\Attribute\Operation;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+
+#[Operation(responses: [200 => ProductResult::class])]
+#[Route('/products/search', methods: ['POST'])]
+final class SearchProducts
+{
+    public function __invoke(
+        #[ApiPayload] SearchCriteria $criteria,
+        #[ApiQuery(key: 'filter')] ProductFilter $filter,
+        ProductSearch $search,
+    ): JsonResponse {
+        return new JsonResponse(['data' => $search->find($criteria, $filter)]);
+    }
+}
+```
+
+- `ApiPayload` requires a JSON object, including when the PHP argument allows
+  null. Keep the inferred request schema to get strict nested objects with
+  `additionalProperties: false`. An explicit Operation request overrides it.
+- `ApiQuery` expands to individual parameters. A key such as `filter` produces
+  one `deepObject` parameter for `?filter[page]=2`. Filters whose fields all
+  have defaults can be omitted. Use a key to keep unrelated parameters outside
+  the DTO. OpenAPI 3.0 cannot forbid extra top-level query parameter names.
+- Both attributes describe a 422 `application/problem+json` response with a
+  `violations` list. JSON bodies also document 400, 413 and 415. A keyed query
+  can return 400 for malformed JSON. Explicit operation responses win over
+  shared `BadRequestError`, `PayloadTooLargeError`, `UnsupportedMediaTypeError`
+  and `ValidationError` responses, which win over the built-in defaults.
+- With Symfony Validator enabled, `NotBlank(normalizer: 'trim')` on a string
+  rejects whitespace-only input in the generated schema. This constraint
+  checks the value without transforming the DTO. Arbitrary PHP callbacks
+  cannot be fully represented in OpenAPI.
+
 ### proto.yaml
 
 Create a `proto.yaml` file in your project root. This file is merged into the final output and **must contain `securitySchemes`** for security annotations to appear in the generated documentation:

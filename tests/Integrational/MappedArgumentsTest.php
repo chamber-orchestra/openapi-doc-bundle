@@ -15,6 +15,8 @@ use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Mapped\KeyedAction;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Mapped\ListAction;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Mapped\MappedAction;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Mapped\OverridesAction;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Mapped\PermissiveAction;
+use ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Mapped\StrictAction;
 use ChamberOrchestra\OpenApiDocBundle\Tests\Support\JsonSchemaTestKernel;
 use PHPUnit\Framework\TestCase;
 
@@ -118,6 +120,42 @@ final class MappedArgumentsTest extends TestCase
         self::assertNotSame($body, $query);
         self::assertSame(['title'], \array_keys($document['components']['schemas'][\basename($body['$ref'])]['properties']));
         self::assertSame(['id'], \array_keys($document['components']['schemas'][\basename($query['$ref'])]['properties']));
+    }
+
+    public function testStrictInputsStaySeparateFromDefaultSchemasInBothOrders(): void
+    {
+        foreach ([[StrictAction::class, PermissiveAction::class], [PermissiveAction::class, StrictAction::class]] as $actions) {
+            $doc = $this->document($actions);
+            $schemas = $doc['components']['schemas'];
+            $strict = $doc['paths']['/strict']['post'];
+            $normal = $doc['paths']['/permissive']['post'];
+            $body = static fn (array $op): array => $schemas[\basename($op['requestBody']['content']['application/json']['schema']['$ref'])];
+            self::assertFalse($body($strict)['additionalProperties'] ?? true);
+            self::assertTrue($body($normal)['additionalProperties'] ?? true);
+            $nested = $body($strict)['properties']['nested'];
+            self::assertFalse($schemas[\basename($nested['$ref'])]['additionalProperties'] ?? true);
+            self::assertTrue($schemas[\basename($strict['parameters'][0]['schema']['$ref'])]['additionalProperties'] ?? true);
+            self::assertArrayNotHasKey(413, $strict['responses']);
+            self::assertArrayNotHasKey(415, $strict['responses']);
+        }
+    }
+
+    public function testKeyedQueryWithDefaultsCanBeOmitted(): void
+    {
+        $doc = $this->document([StrictAction::class, PermissiveAction::class]);
+        self::assertFalse($doc['paths']['/strict']['post']['parameters'][0]['required']);
+        self::assertTrue($doc['paths']['/permissive']['post']['parameters'][0]['required']);
+    }
+
+    public function testTrimmedNotBlankIsReflectedInInput(): void
+    {
+        $doc = $this->document(StrictAction::class);
+        $schema = $doc['paths']['/strict']['post']['requestBody']['content']['application/json']['schema'];
+        $name = $doc['components']['schemas'][\basename($schema['$ref'])]['properties']['name'];
+        self::assertSame(120, $name['maxLength']);
+        self::assertSame(1, $name['minLength'] ?? null);
+        self::assertDoesNotMatchRegularExpression('/'.$name['pattern'].'/', " \t\r\n");
+        self::assertMatchesRegularExpression('/'.$name['pattern'].'/', ' Piano ');
     }
 
     private function document(string|array $action, array $responses = []): array

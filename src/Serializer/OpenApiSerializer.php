@@ -214,6 +214,7 @@ class OpenApiSerializer
             // operation hasn't already documented that status code explicitly.
             $this->injectAutoResponses($responses, $operation, $autoRefs, $isProtected);
 
+            $responses += $operation->mappedErrors;
             foreach ($operation->validationStatuses as $status => $_) {
                 $responses[$status] ??= ['description' => 'Request validation failed'];
             }
@@ -393,7 +394,7 @@ class OpenApiSerializer
         $hasForm = null !== $operation->request && null === $operation->mappedBodyRequired;
         $hasPathParam = isset($autoResponses[404]) && \str_contains($operation->path, '{') && 1 === \preg_match('/\{[^}]+\}/', $operation->path);
 
-        $needed = \array_keys($operation->validationStatuses);
+        $needed = \array_keys($operation->validationStatuses + $operation->mappedErrors);
         if ($operation->rateLimited) {
             $needed[] = '429';
         }

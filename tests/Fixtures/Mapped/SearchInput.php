@@ -1,0 +1,14 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ChamberOrchestra\OpenApiDocBundle\Tests\Fixtures\Mapped;
+
+use Symfony\Component\Validator\Constraints as Assert;
+
+final readonly class SearchInput
+{
+    public function __construct(#[Assert\Positive] public int $page = 1)
+    {
+    }
+}

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ChamberOrchestra\OpenApiDocBundle\Parser;
 
+use ChamberOrchestra\FormBundle\Attribute\ApiPayload;
+use ChamberOrchestra\FormBundle\Attribute\ApiQuery;
 use ChamberOrchestra\OpenApiDocBundle\JsonSchema\DtoSchemaDescriber;
 use ChamberOrchestra\OpenApiDocBundle\JsonSchema\OpenApi30SchemaNormalizer;
 use ChamberOrchestra\OpenApiDocBundle\Model\Model;
@@ -79,6 +81,16 @@ final readonly class MappedInputParser implements OperationParserInterface
     {
         $model->validationStatuses[$mapping->validationFailedStatusCode] = true;
         $required = !$parameter->allowsNull() && !$parameter->isOptional() && !$mapping->mapWhenEmpty;
+        // FormBundle is optional. ApiPayload checks the raw body even for nullable arguments.
+        if (ApiPayload::class === $mapping::class) {
+            $required = true;
+            $model->mappedErrors = FormInputResponses::PAYLOAD + $model->mappedErrors;
+        } elseif (ApiQuery::class === $mapping::class) {
+            $model->mappedErrors += FormInputResponses::QUERY;
+            if (null !== $mapping->key) {
+                $model->mappedErrors[400] ??= ['description' => 'Malformed query JSON'];
+            }
+        }
         $type = $parameter->getType();
         $body = $mapping instanceof MapRequestPayload;
         if ($body && $mapping->acceptFormat && null === $model->requestContentType && (null !== $this->generator || null !== $model->request)) {
@@ -128,6 +140,10 @@ final readonly class MappedInputParser implements OperationParserInterface
             $model->mappedBodyRequired = $required;
             $model->mappedBodyIsList = $list;
         } else {
+            // Symfony denormalizes an absent key from [] for a non-nullable argument.
+            if (null !== $mapping->key && \is_array($component->schema) && isset($component->schema['properties']) && empty($component->schema['required'])) {
+                $required = false;
+            }
             $model->mappedQueries[] = ['component' => $component, 'key' => $mapping->key, 'required' => $required];
         }
     }

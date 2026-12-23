@@ -80,6 +80,7 @@ final class DtoSchemaDescriber
             groups: $groups ?? (Direction::Input === $direction ? $options->inputGroups : $options->outputGroups),
             attributes: $serializationContext['attributes'] ?? null,
             ignoredAttributes: $serializationContext['ignored_attributes'] ?? [],
+            allowExtraAttributes: $serializationContext['allow_extra_attributes'] ?? true,
             validationGroups: $validationGroups ?? $options->validationGroups,
             direction: $direction,
             context: [self::CONTEXT_KEY => true],
@@ -89,7 +90,7 @@ final class DtoSchemaDescriber
         // cannot multiply cache entries, and keep input and output shapes separate.
         $key = \serialize([
             $className, $direction, $config->groups, $config->validationGroups,
-            $config->attributes, $config->ignoredAttributes,
+            $config->attributes, $config->ignoredAttributes, $config->allowExtraAttributes,
         ]);
         if (isset($this->roots[$key])) {
             if ($defaults) {
