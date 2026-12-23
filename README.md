@@ -2,11 +2,13 @@
 
 Symfony bundle that **auto-generates OpenAPI 3.0.1 documentation** for applications built on the [Action-Domain-Responder](https://en.wikipedia.org/wiki/Action%E2%80%93domain%E2%80%93responder) (ADR) pattern. Works by scanning PHP source files for action classes annotated with `#[Operation]` and `#[Route]` attributes — no YAML configuration required.
 
-## 8.2.4 — DTO schemas and query parameters
+## 8.2.5 — FormBundle DTO contracts
 
-Plain DTOs can opt into Symfony JsonSchema with `#[JsonSchema]`. Query parameter generation reuses mapped DTO definitions and preserves form field schemas. Nested JSON pointers keep their referenced components in the document.
+Generate request and filter schemas for FormBundle 8.2.5. Strict input DTOs reject extra fields, including nested fields. Keyed filters with defaults can be omitted. The schema describes trimmed NotBlank input and JSON transport errors, including the 422 problem response.
 
-[Changes since v8.2.3](https://github.com/chamber-orchestra/openapi-doc-bundle/compare/v8.2.3...v8.2.4)
+Use class-level `#[Operation]` and `#[Route]` with annotated `__invoke()` arguments. Explicit and shared error responses retain priority.
+
+[Changes since v8.2.4](https://github.com/chamber-orchestra/openapi-doc-bundle/compare/v8.2.4...v8.2.5)
 
 ## Features
 
