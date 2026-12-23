@@ -120,3 +120,7 @@ Used to supply:
 - `Property::$requiredProperties` (`array`) — required sub-property names for inline object schemas (type: object); set by `RepeatedTypeHandler`
 - `Component::$required` (`array`) — list of required property names, emitted at schema level (valid OAS 3.0)
 - `OperationRegistry` tracks `$excludedComponentIds` (GET/DELETE/HEAD request form schemas expanded as query params); passed to `ComponentRegistry::getAll()`
+
+## Regression checks for 8.2.4
+
+Run `JsonSchemaIntegrationTest`, `SharedQueryTest` and `ReferencedSchemasTest`. Verify nullable NotBlank fields, nested component references and repeated DTOs in different operations. Preserve the existing description path for DTOs without the attribute.
